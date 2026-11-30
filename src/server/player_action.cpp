@@ -124,7 +124,7 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         }
         int new_total_bet = player_current_bet + amount;
         int raise_size = new_total_bet - current_max_bet;
-        hand.min_raise = raise_size;
+        hand.min_raise = new_total_bet + raise_size;
     }
 
     // Update player's total bet amount
