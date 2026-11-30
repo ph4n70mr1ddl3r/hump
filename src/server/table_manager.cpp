@@ -95,9 +95,10 @@ bool TableManager::startHand() {
     hand.winners.clear();
     hand.completed_at = 0;
 
-    // Initialize player_bets and folded vectors BEFORE storing
+    // Initialize per-player betting state BEFORE storing
     hand.player_bets.resize(hand.players.size(), 0);
     hand.folded.resize(hand.players.size(), false);
+    hand.has_acted.assign(hand.players.size(), false);
 
     // Store hand in unique_ptr and set table reference
     this->current_hand_ = std::make_unique<Hand>(hand);

@@ -18,6 +18,7 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     hand.players = {small_blind, big_blind};
     hand.player_bets.resize(hand.players.size(), 0);
     hand.folded.resize(hand.players.size(), false);
+    hand.has_acted.assign(hand.players.size(), false);
     hand.deck = deck;
     hand.deck.shuffle();
     hand.community_cards.clear();
@@ -115,6 +116,23 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         return false;
     }
 
+    // Track that this player has acted at the current bet level; a raise
+    // reopens the action for every other player in the hand.
+    if (hand.has_acted.size() < hand.players.size()) {
+        hand.has_acted.resize(hand.players.size(), false);
+    }
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        if (hand.players[i] == player) {
+            hand.has_acted[i] = true;
+            if (action == "raise") {
+                for (size_t j = 0; j < hand.has_acted.size(); ++j) {
+                    if (j != i) hand.has_acted[j] = false;
+                }
+            }
+            break;
+        }
+    }
+
     // Record action history
     ActionHistory history_entry;
     history_entry.player = player;
@@ -136,6 +154,7 @@ bool advanceBettingRound(Hand& hand) {
     // Use hand's built-in advanceRound method
     bool advanced = hand.advanceRound();
     if (advanced) {
+        std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
         // Deal community cards based on new round
         switch (hand.current_betting_round) {
             case BettingRound::FLOP:
@@ -239,6 +258,7 @@ void resetHand(Hand& hand) {
     hand.side_pots.clear();
     hand.player_bets.clear();
     hand.folded.clear();
+    hand.has_acted.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
     hand.current_player_to_act = nullptr;
     hand.min_raise = common::constants::BIG_BLIND;

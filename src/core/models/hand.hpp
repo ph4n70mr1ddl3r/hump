@@ -37,6 +37,7 @@ struct Hand {
     std::vector<SidePot> side_pots; // list of side pots
     std::vector<int> player_bets; // total chips contributed by each player (aligned with players)
     std::vector<bool> folded; // whether each player has folded (aligned with players)
+    std::vector<bool> has_acted; // whether each player has acted at the current bet level (aligned with players)
     BettingRound current_betting_round;
     BettingRound last_advanced_round = BettingRound::SHOWDOWN;
     Player* current_player_to_act; // whose turn it is
@@ -69,18 +70,23 @@ struct Hand {
             return true;
         }
 
-        // Check if all active players have equal bets
+        // Check if all active players have equal bets and have each been
+        // given a chance to act at the current bet level.
         int target_bet = -1;
         for (size_t i = 0; i < players.size(); ++i) {
-            if (i < folded.size() && !folded[i]) {
-                if (i >= player_bets.size()) {
-                    return false;
-                }
-                if (target_bet == -1) {
-                    target_bet = player_bets[i];
-                } else if (player_bets[i] != target_bet) {
-                    return false;
-                }
+            if (i >= folded.size() || folded[i]) {
+                continue;
+            }
+            if (i >= player_bets.size()) {
+                return false;
+            }
+            if (target_bet == -1) {
+                target_bet = player_bets[i];
+            } else if (player_bets[i] != target_bet) {
+                return false;
+            }
+            if (i >= has_acted.size() || !has_acted[i]) {
+                return false;
             }
         }
 

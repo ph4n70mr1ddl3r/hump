@@ -48,3 +48,72 @@ TEST(PlayerActionTest, ReRaiseBelowCurrentBetIsRejected) {
     EXPECT_EQ(f.hand.player_bets[1], common::constants::BIG_BLIND);
     EXPECT_EQ(f.hand.min_raise, 16);
 }
+
+TEST(PlayerActionTest, LimpingDoesNotEndPreflopBeforeBigBlindActs) {
+    RaiseFixture f;
+    ASSERT_EQ(f.hand.current_player_to_act, &f.sb);
+
+    // SB limps by calling the extra 2 to match the big blind of 4. The
+    // big blind must still get the option to check or raise.
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 2));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::PREFLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
+    EXPECT_TRUE(f.hand.community_cards.empty());
+    EXPECT_EQ(f.hand.player_bets[0], 4);
+    EXPECT_EQ(f.hand.player_bets[1], 4);
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.sb);
+    EXPECT_EQ(f.hand.community_cards.size(), 3u);
+}
+
+TEST(PlayerActionTest, CheckOnFlopDoesNotEndRoundBeforeOpponentActs) {
+    RaiseFixture f;
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 2));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    ASSERT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+    ASSERT_EQ(f.hand.current_player_to_act, &f.sb);
+
+    // One check is not a completed round - the other player still acts.
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 0));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
+    EXPECT_EQ(f.hand.community_cards.size(), 3u);
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::TURN);
+    EXPECT_EQ(f.hand.community_cards.size(), 4u);
+}
+
+TEST(PlayerActionTest, RaiseReopensBettingForPlayerWhoAlreadyActed) {
+    RaiseFixture f;
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 2));
+
+    // BB raises to 12; SB has already limped but must still answer the raise.
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "raise", 8));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::PREFLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.sb);
+    EXPECT_EQ(f.hand.player_bets[1], 12);
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 8));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+    EXPECT_EQ(f.hand.community_cards.size(), 3u);
+    EXPECT_EQ(f.hand.player_bets[0], 0);
+    EXPECT_EQ(f.hand.player_bets[1], 0);
+}
+
+TEST(PlayerActionTest, MinRaiseResetsAtStartOfEachBettingRound) {
+    RaiseFixture f;
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 100));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 98));
+    ASSERT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+
+    // The preflop minimum no longer applies once a new street begins.
+    EXPECT_EQ(f.hand.min_raise, common::constants::BIG_BLIND);
+    EXPECT_TRUE(player_action::validateAction(f.hand, f.sb, "raise", 20));
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 20));
+    // A bet of 20 sets the next minimum raise to 40 (20 + 20).
+    EXPECT_EQ(f.hand.min_raise, 40);
+}

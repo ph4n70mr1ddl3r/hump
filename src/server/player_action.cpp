@@ -1,6 +1,7 @@
 #include "player_action.hpp"
 #include "../core/models/player.hpp"
 #include "../core/hand.hpp"
+#include "../common/constants.hpp"
 #include <algorithm>
 #include <chrono>
 
@@ -146,6 +147,23 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         }
     }
 
+    // Track that this player has acted at the current bet level. A raise
+    // reopens the betting for every other player still in the hand.
+    if (hand.has_acted.size() < hand.players.size()) {
+        hand.has_acted.resize(hand.players.size(), false);
+    }
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        if (hand.players[i] == &player) {
+            hand.has_acted[i] = true;
+            if (action == "raise") {
+                for (size_t j = 0; j < hand.has_acted.size(); ++j) {
+                    if (j != i) hand.has_acted[j] = false;
+                }
+            }
+            break;
+        }
+    }
+
     // Record action history
     ActionHistory history_entry;
     history_entry.player = &player;
@@ -188,6 +206,8 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
             for (size_t i = 0; i < hand.player_bets.size(); ++i) {
                 hand.player_bets[i] = 0;
             }
+            std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
+            hand.min_raise = common::constants::BIG_BLIND;
             if (!hand.players.empty()) {
                 if (hand.current_betting_round == BettingRound::FLOP) {
                     size_t small_blind_idx = (hand.table && hand.table->dealer_button_position == 0) ? 1 : 0;
