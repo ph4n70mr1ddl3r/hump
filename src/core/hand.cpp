@@ -111,7 +111,24 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
                 break;
             }
         }
-        hand.min_raise = amount;
+        // Calculate new minimum raise: new_total_bet + (new_total_bet - current_max_bet)
+        // where new_total_bet = player's current bet + raise amount
+        int current_max_bet = 0;
+        for (size_t i = 0; i < hand.player_bets.size() && i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.player_bets[i] > current_max_bet) {
+                current_max_bet = hand.player_bets[i];
+            }
+        }
+        int player_current_bet = 0;
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] == player && i < hand.player_bets.size()) {
+                player_current_bet = hand.player_bets[i];
+                break;
+            }
+        }
+        int new_total_bet = player_current_bet + amount;
+        int raise_size = new_total_bet - current_max_bet;
+        hand.min_raise = new_total_bet + raise_size;
     } else {
         return false;
     }
