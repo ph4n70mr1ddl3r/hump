@@ -84,3 +84,32 @@ TEST(HandRankingTest, CompareSameRank) {
     // hand1 should be better (higher high card)
     EXPECT_GT(HandRanking::compare(hand1, hand2), 0);
 }
+
+TEST(HandRankingTest, FlushesWithSameHighCardUseKickers) {
+    std::vector<Card> hand1 = {
+        Card("Ah"), Card("Kh"), Card("9h"), Card("8h"), Card("7h")
+    };
+    std::vector<Card> hand2 = {
+        Card("Ah"), Card("Qh"), Card("Jh"), Card("Th"), Card("9h")
+    };
+
+    ASSERT_EQ(HandRanking::evaluate(hand1), HandRank::FLUSH);
+    ASSERT_EQ(HandRanking::evaluate(hand2), HandRank::FLUSH);
+    EXPECT_GT(HandRanking::compare(hand1, hand2), 0);
+    EXPECT_LT(HandRanking::compare(hand2, hand1), 0);
+}
+
+TEST(HandRankingTest, BestFlushUsesHighestKickersFromSevenCards) {
+    std::vector<Card> board = {
+        Card("Ah"), Card("Kh"), Card("7h"), Card("2h"), Card("3h")
+    };
+
+    std::vector<Card> hand1 = {Card("Qh"), Card("Jh")};
+    hand1.insert(hand1.end(), board.begin(), board.end());
+    std::vector<Card> hand2 = {Card("Th"), Card("9h")};
+    hand2.insert(hand2.end(), board.begin(), board.end());
+
+    ASSERT_EQ(HandRanking::evaluate(hand1), HandRank::FLUSH);
+    ASSERT_EQ(HandRanking::evaluate(hand2), HandRank::FLUSH);
+    EXPECT_GT(HandRanking::compare(hand1, hand2), 0);
+}

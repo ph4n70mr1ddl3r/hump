@@ -260,8 +260,12 @@ std::vector<int> getComparisonKey(const std::vector<CardValue>& cards, HandRank 
             break;
         }
 
-        case HandRank::STRAIGHT:
         case HandRank::FLUSH:
+            // A flush is ranked by all five cards in descending order.
+            key = ranks;
+            break;
+
+        case HandRank::STRAIGHT:
         case HandRank::STRAIGHT_FLUSH:
         case HandRank::ROYAL_FLUSH: {
             // For straight, need to handle Ace-low straight (5-4-3-2-A)
