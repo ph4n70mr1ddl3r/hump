@@ -5,6 +5,7 @@
 #include "hand_ranking.hpp"
 #include "../common/logging.hpp"
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 namespace pot {
@@ -54,6 +55,37 @@ std::vector<SidePot> calculateSidePots(const std::vector<Player*>& players, cons
     return side_pots;
 }
 
+void calculateSidePots(Hand& hand) {
+    hand.side_pots.clear();
+
+    int matched_bet = std::numeric_limits<int>::max();
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        if (i < hand.folded.size() && hand.folded[i]) continue;
+        int bet = (i < hand.player_bets.size()) ? hand.player_bets[i] : 0;
+        matched_bet = std::min(matched_bet, bet);
+    }
+    if (matched_bet == std::numeric_limits<int>::max()) {
+        matched_bet = 0;
+    }
+
+    int uncalled = 0;
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        Player* player = hand.players[i];
+        if (!player || (i < hand.folded.size() && hand.folded[i])) continue;
+        int bet = (i < hand.player_bets.size()) ? hand.player_bets[i] : 0;
+        if (bet <= matched_bet) continue;
+
+        int excess = bet - matched_bet;
+        uncalled += excess;
+        SidePot side_pot;
+        side_pot.amount = excess;
+        side_pot.eligible_players.push_back(player);
+        hand.side_pots.push_back(side_pot);
+    }
+
+    hand.pot = std::max(0, hand.pot - uncalled);
+}
+
 std::vector<Player*> getEligiblePlayersForPot(const std::vector<Player*>& players, const std::vector<int>& bets, int pot_threshold) {
     if (players.size() != bets.size()) {
         common::log::log(common::log::Level::ERROR, "getEligiblePlayersForPot: players/bets size mismatch");
@@ -93,13 +125,14 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
                 eligible_winners.push_back(winner);
             }
         }
-        if (eligible_winners.empty()) continue;
-        int share = side_pot.amount / static_cast<int>(eligible_winners.size());
-        int remainder = side_pot.amount % static_cast<int>(eligible_winners.size());
-        for (size_t i = 0; i < eligible_winners.size(); ++i) {
+        const std::vector<Player*>& recipients = eligible_winners.empty() ? side_pot.eligible_players : eligible_winners;
+        if (recipients.empty()) continue;
+        int share = side_pot.amount / static_cast<int>(recipients.size());
+        int remainder = side_pot.amount % static_cast<int>(recipients.size());
+        for (size_t i = 0; i < recipients.size(); ++i) {
             int amount = share + (i < static_cast<size_t>(remainder) ? 1 : 0);
             if (amount > 0) {
-                awardPot(eligible_winners[i], amount);
+                awardPot(recipients[i], amount);
             }
         }
         side_pot.amount = 0;

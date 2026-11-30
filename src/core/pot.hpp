@@ -9,6 +9,9 @@ namespace pot {
 // Calculate side pots based on player bets and all-in situations
 std::vector<SidePot> calculateSidePots(const std::vector<Player*>& players, const std::vector<int>& bets);
 
+// Split a hand's pot into the contested main pot and any uncalled excess
+void calculateSidePots(Hand& hand);
+
 // Distribute pot to winners based on hand ranking
 void distributePot(Hand& hand, const std::vector<Player*>& winners);
 

@@ -226,7 +226,7 @@ std::vector<Player*> determineWinners(const Hand& hand) {
 }
 
 void calculateSidePots(Hand& hand) {
-    hand.side_pots = pot::calculateSidePots(hand.players, hand.player_bets);
+    pot::calculateSidePots(hand);
 }
 
 void resetHand(Hand& hand) {
