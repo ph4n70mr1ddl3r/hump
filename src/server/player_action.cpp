@@ -60,9 +60,22 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
         
         int required_call = max_bet - player_current_bet;
         
-        // Allow exact call amount OR zero (check) when facing no bet
-        if (amount != required_call && !(amount == 0 && required_call == 0)) {
-            return false;
+        // Allow exact call amount when facing a bet, or check (0) when player
+        // already has the highest bet (required_call <= 0).
+        // Bug fix: previously required required_call == 0 to allow check,
+        // but player should be able to check when they've already contributed
+        // more than opponents.
+        if (required_call > 0) {
+            // Player is facing a bet: must call the exact amount
+            if (amount != required_call) {
+                return false;
+            }
+        } else {
+            // Player already has highest bet or more: check (0) is valid,
+            // but any positive amount on "call" is invalid (would be a raise)
+            if (amount != 0) {
+                return false;
+            }
         }
     }
 
