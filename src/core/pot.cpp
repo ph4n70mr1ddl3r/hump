@@ -69,17 +69,31 @@ void calculateSidePots(Hand& hand) {
     }
 
     int uncalled = 0;
-    for (size_t i = 0; i < hand.players.size(); ++i) {
-        Player* player = hand.players[i];
-        if (!player || (i < hand.folded.size() && hand.folded[i])) continue;
-        int bet = (i < hand.player_bets.size()) ? hand.player_bets[i] : 0;
+    for (size_t idx = 0; idx < hand.players.size(); ++idx) {
+        Player* player = hand.players[idx];
+        if (!player) continue;
+        if (idx < hand.folded.size() && hand.folded[idx]) continue;
+        int bet = (idx < hand.player_bets.size()) ? hand.player_bets[idx] : 0;
         if (bet <= matched_bet) continue;
 
         int excess = bet - matched_bet;
         uncalled += excess;
         SidePot side_pot;
         side_pot.amount = excess;
-        side_pot.eligible_players.push_back(player);
+
+        // FIX: Add all players with bet > matched_bet as eligible for this side pot,
+        // not just the triggering player. This ensures correct side pot eligibility
+        // in multi-player all-in situations while maintaining chip conservation.
+        for (size_t j = 0; j < hand.players.size(); ++j) {
+            if (!hand.players[j]) continue;
+            if (idx < hand.folded.size() && hand.folded[idx]) continue;
+            if (j < hand.folded.size() && hand.folded[j]) continue;
+            int other_bet = (j < hand.player_bets.size()) ? hand.player_bets[j] : 0;
+            if (other_bet > matched_bet) {
+                side_pot.eligible_players.push_back(hand.players[j]);
+            }
+        }
+
         hand.side_pots.push_back(side_pot);
     }
 
