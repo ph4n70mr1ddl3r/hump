@@ -1,4 +1,5 @@
 #include "table_manager.hpp"
+#include "../common/logging.hpp"
 #include "../core/deck.hpp"
 #include "../core/hand.hpp"
 #include "../core/pot.hpp"
