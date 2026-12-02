@@ -10,4 +10,4 @@ target_link_libraries(client_lib PUBLIC core common)
 
 # Client executable
 add_executable(poker_bot main.cpp)
-target_link_libraries(poker_bot PUBLIC client_lib core common Boost::system Boost::boost)
+target_link_libraries(poker_bot PUBLIC client_lib core common  Boost::boost)

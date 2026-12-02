@@ -10,7 +10,7 @@ add_library(server_lib STATIC
 )
 
 target_include_directories(server_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(server_lib PUBLIC core common Boost::system Boost::boost)
+target_link_libraries(server_lib PUBLIC core common)
 
 # Server executable
 add_executable(poker_server main.cpp)

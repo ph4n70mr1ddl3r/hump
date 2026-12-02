@@ -9,3 +9,8 @@ gtest_discover_tests(disconnection_timer_test)
 add_executable(player_action_test player_action_test.cpp)
 target_link_libraries(player_action_test gtest_main server_lib common core)
 gtest_discover_tests(player_action_test)
+
+# validate_action_check_bug_test
+add_executable(validate_action_check_bug_test validate_action_check_bug_test.cpp)
+target_link_libraries(validate_action_check_bug_test gtest_main server_lib common core)
+gtest_discover_tests(validate_action_check_bug_test)
