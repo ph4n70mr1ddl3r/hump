@@ -24,8 +24,8 @@ TEST(ValidateActionBug, CheckIsValidWhenPlayerHasHighestBet) {
     hand.current_player_to_act = &p2; // It's Player2's turn
 
     // Player2 should be able to check (amount=0) since they already have the highest bet
-    bool result = poker::validateAction(hand, p2, "call", 0);
-    // BUG: This currently returns false, but should return true
+    bool result = player_action::validateAction(hand, p2, "call", 0);
+    // Player should be able to check when they already have the highest bet
     EXPECT_TRUE(result) << "Player should be able to check when they already have the highest bet";
 }
 
@@ -45,7 +45,7 @@ TEST(ValidateActionBug, CheckIsValidWhenPlayerHasEqualHighestBet) {
     hand.current_player_to_act = &p2; // It's Player2's turn
 
     // Player2 should be able to check (amount=0) since they have the same bet as Player1
-    bool result = poker::validateAction(hand, p2, "call", 0);
+    bool result = player_action::validateAction(hand, p2, "call", 0);
     EXPECT_TRUE(result) << "Player should be able to check when facing no additional bet";
 }
 
@@ -66,11 +66,11 @@ TEST(ValidateActionBug, CallWithCorrectAmountWhenFacingBet) {
     hand.current_player_to_act = &p2; // It's Player2's turn
 
     // Player2 must call exactly 2 to match Player1's bet
-    bool result = poker::validateAction(hand, p2, "call", 2);
+    bool result = player_action::validateAction(hand, p2, "call", 2);
     EXPECT_TRUE(result) << "Player should be able to call the required amount";
 
     // Calling with 0 should fail (player is facing a bet)
-    bool result_zero = poker::validateAction(hand, p2, "call", 0);
+    bool result_zero = player_action::validateAction(hand, p2, "call", 0);
     EXPECT_FALSE(result_zero) << "Player should NOT be able to check when facing a bet";
 }
 
@@ -93,7 +93,7 @@ TEST(ValidateActionBug, RaiseStillWorksWhenPlayerHasHighestBet) {
     // Player2 should be able to raise (even though they have highest bet, raise is a different action)
     // Note: validateAction for "raise" has separate logic, this tests that raise isn't broken
     // by the call check bug. We just verify the function doesn't crash.
-    bool result = poker::validateAction(hand, p2, "raise", 8);
+    bool result = player_action::validateAction(hand, p2, "raise", 8);
     // The raise validation is separate; we just check it compiles and returns a value
     (void)result;
 }
