@@ -10,10 +10,11 @@ TEST(StackManagementTest, ShouldTopUpBelowThreshold) {
 }
 
 TEST(StackManagementTest, ShouldTopUpAtOrAboveThreshold) {
-    EXPECT_FALSE(sm::shouldTopUp(20));
-    EXPECT_FALSE(sm::shouldTopUp(100));
-    EXPECT_FALSE(sm::shouldTopUp(400));
-    EXPECT_FALSE(sm::shouldTopUp(1000));
+    // Threshold is STARTING_STACK (400); top up when stack < STARTING_STACK
+    EXPECT_TRUE(sm::shouldTopUp(20));   // 20 < 400 → should top up
+    EXPECT_TRUE(sm::shouldTopUp(100));  // 100 < 400 → should top up
+    EXPECT_FALSE(sm::shouldTopUp(400)); // 400 >= 400 → should not top up
+    EXPECT_FALSE(sm::shouldTopUp(1000)); // 1000 >= 400 → should not top up
 }
 
 TEST(StackManagementTest, TopUpAmount) {
