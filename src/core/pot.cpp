@@ -58,44 +58,69 @@ std::vector<SidePot> calculateSidePots(const std::vector<Player*>& players, cons
 void calculateSidePots(Hand& hand) {
     hand.side_pots.clear();
 
-    int matched_bet = std::numeric_limits<int>::max();
+    // Collect non-folded players with their bets
+    struct PlayerBet {
+        Player* player;
+        int bet;
+    };
+    std::vector<PlayerBet> active_players;
     for (size_t i = 0; i < hand.players.size(); ++i) {
         if (i < hand.folded.size() && hand.folded[i]) continue;
+        if (!hand.players[i]) continue;
         int bet = (i < hand.player_bets.size()) ? hand.player_bets[i] : 0;
-        matched_bet = std::min(matched_bet, bet);
-    }
-    if (matched_bet == std::numeric_limits<int>::max()) {
-        matched_bet = 0;
+        active_players.push_back({hand.players[i], bet});
     }
 
+    if (active_players.empty()) {
+        hand.pot = std::max(0, hand.pot);
+        return;
+    }
+
+    // Sort by bet ascending to calculate side pots
+    std::vector<size_t> indices(active_players.size());
+    for (size_t i = 0; i < active_players.size(); ++i) {
+        indices[i] = i;
+    }
+    std::sort(indices.begin(), indices.end(),
+        [&active_players](size_t a, size_t b) { return active_players[a].bet < active_players[b].bet; });
+
+    // Calculate side pots based on unique bet amounts
+    int previous_bet = 0;
     int uncalled = 0;
-    for (size_t idx = 0; idx < hand.players.size(); ++idx) {
-        Player* player = hand.players[idx];
-        if (!player) continue;
-        if (idx < hand.folded.size() && hand.folded[idx]) continue;
-        int bet = (idx < hand.player_bets.size()) ? hand.player_bets[idx] : 0;
-        if (bet <= matched_bet) continue;
+    for (size_t i = 0; i < indices.size(); ++i) {
+        size_t idx = indices[i];
+        int current_bet = active_players[idx].bet;
 
-        int excess = bet - matched_bet;
-        uncalled += excess;
-        SidePot side_pot;
-        side_pot.amount = excess;
-
-        // FIX: Add all players with bet > matched_bet as eligible for this side pot,
-        // not just the triggering player. This ensures correct side pot eligibility
-        // in multi-player all-in situations while maintaining chip conservation.
-        for (size_t j = 0; j < hand.players.size(); ++j) {
-            if (!hand.players[j]) continue;
-            if (j < hand.folded.size() && hand.folded[j]) continue;
-            int other_bet = (j < hand.player_bets.size()) ? hand.player_bets[j] : 0;
-            if (other_bet > matched_bet) {
-                side_pot.eligible_players.push_back(hand.players[j]);
-            }
+        if (i > 0 && current_bet == previous_bet) {
+            continue; // skip duplicate bet amounts
         }
 
-        hand.side_pots.push_back(side_pot);
+        // Players from i to end have bet >= current_bet
+        // Number of players who can contribute to this side pot
+        size_t num_eligible = indices.size() - i;
+
+        if (i > 0) {
+            // Side pot amount: (current_bet - previous_bet) * num_eligible
+            int side_pot_amount = (current_bet - previous_bet) * static_cast<int>(num_eligible);
+            SidePot side_pot;
+            side_pot.amount = side_pot_amount;
+
+            // Eligible players are those with bet >= current_bet
+            for (size_t j = i; j < indices.size(); ++j) {
+                size_t orig_idx = indices[j];
+                if (orig_idx < hand.players.size() && hand.players[orig_idx]) {
+                    side_pot.eligible_players.push_back(hand.players[orig_idx]);
+                }
+            }
+
+            hand.side_pots.push_back(side_pot);
+            uncalled += side_pot_amount;
+        }
+
+        previous_bet = current_bet;
     }
 
+    // Main pot: subtract the total uncalled excess from the total pot
     hand.pot = std::max(0, hand.pot - uncalled);
 }
 
