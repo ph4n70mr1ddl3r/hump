@@ -38,30 +38,35 @@ TEST(PotSidePotTest, ThreePlayersDifferentBetsCorrectEligiblePlayers) {
     EXPECT_EQ(total_in_pots, 225); // 50 + 100 + 75
 
     // Check eligible players are correct
-    // Side pot 1 (amount 50): eligible should be p2 and p3 (both bet >= 75)
-    ASSERT_GE(hand.side_pots.size(), 2u);
-    // The side pots are ordered from highest bet threshold to lowest
-    // Side pot 0 should be the one with higher threshold (100-75=25)
-    // Side pot 1 should be the one with lower threshold (75-50=50)
-    // Actually, let's just check the amounts and eligible players
-
+    // Side pot with amount 50: eligible should be p2 and p3 (both bet >= 75)
     // Side pot with amount 25: eligible should be p2 only (player who bet >= 100)
-    bool found_25_pot = false;
-    std::vector<Player*> p2_only_eligible;
+    // Note: eligible_players are added in bet-amount sorted order, so check
+    // the set of players regardless of order.
+    ASSERT_GE(hand.side_pots.size(), 2u);
+
+    // Find the side pot with amount 50 (beyond bet 75)
+    const SidePot* pot_50 = nullptr;
+    // Find the side pot with amount 25 (beyond bet 100)
+    const SidePot* pot_25 = nullptr;
+
     for (const auto& sp : hand.side_pots) {
-        if (sp.amount == 25) {
-            found_25_pot = true;
-            // Check that eligible players are exactly {p2}
-            EXPECT_EQ(sp.eligible_players.size(), 1u);
-            EXPECT_EQ(sp.eligible_players[0], &p2);
-        } else if (sp.amount == 50) {
-            // Side pot with amount 50: eligible should be p2 and p3
-            EXPECT_EQ(sp.eligible_players.size(), 2u);
-            EXPECT_EQ(sp.eligible_players[0], &p2);
-            EXPECT_EQ(sp.eligible_players[1], &p3);
-        }
+        if (sp.amount == 50) pot_50 = &sp;
+        if (sp.amount == 25) pot_25 = &sp;
     }
-    EXPECT_TRUE(found_25_pot) << "Should find a side pot with amount 25";
+
+    // Side pot with amount 50: eligible should contain p2 and p3
+    ASSERT_NE(pot_50, nullptr) << "Should find side pot with amount 50";
+    // Check that both p2 and p3 are in eligible players (order may vary)
+    bool has_p2_50 = std::find(pot_50->eligible_players.begin(), pot_50->eligible_players.end(), &p2) != pot_50->eligible_players.end();
+    bool has_p3_50 = std::find(pot_50->eligible_players.begin(), pot_50->eligible_players.end(), &p3) != pot_50->eligible_players.end();
+    EXPECT_TRUE(has_p2_50) << "Side pot 50 should have p2 as eligible player";
+    EXPECT_TRUE(has_p3_50) << "Side pot 50 should have p3 as eligible player";
+    EXPECT_EQ(pot_50->eligible_players.size(), 2u) << "Side pot 50 should have exactly 2 eligible players";
+
+    // Side pot with amount 25: eligible should be p2 only
+    ASSERT_NE(pot_25, nullptr) << "Should find side pot with amount 25";
+    EXPECT_EQ(pot_25->eligible_players.size(), 1u) << "Side pot 25 should have exactly 1 eligible player";
+    EXPECT_EQ(pot_25->eligible_players[0], &p2) << "Side pot 25 eligible player should be p2";
 
     // Verify total chips conserved
     total_in_pots = hand.pot;
