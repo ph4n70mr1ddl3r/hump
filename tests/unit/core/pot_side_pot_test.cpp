@@ -14,11 +14,12 @@ TEST(PotSidePotTest, ThreePlayersDifferentBetsCorrectEligiblePlayers) {
     hand.folded = {false, false, false};
     hand.current_betting_round = BettingRound::SHOWDOWN;
     hand.min_raise = 10;
+    hand.pot = 225; // total chips contributed (50 + 100 + 75)
 
     poker::calculateSidePots(hand);
 
     // With bets {50, 100, 75}:
-    // - Main pot: 50 * 3 = 150 (hand.pot)
+    // - Main pot: 50 * 3 = 150 (hand.pot after subtracting uncalled)
     // - Side pot 1: 50 (75-50 * 2 players who bet >= 75), eligible: p2 and p3
     // - Side pot 2: 25 (100-75 * 1 player who bet >= 100), eligible: p2 only
     //
@@ -39,8 +40,6 @@ TEST(PotSidePotTest, ThreePlayersDifferentBetsCorrectEligiblePlayers) {
     // With the fix, side pot eligible players should include all players who can contribute
     // to that side pot, not just the triggering player.
 
-    // For now, verify the function doesn't crash and produces reasonable output
-    // The exact eligible_players validation depends on the fix
     (void)hand;
 }
 
@@ -54,6 +53,7 @@ TEST(PotSidePotTest, TwoPlayersAllInSidePot) {
     hand.folded = {false, false};
     hand.current_betting_round = BettingRound::SHOWDOWN;
     hand.min_raise = 10;
+    hand.pot = 150; // total chips contributed (50 + 100)
 
     poker::calculateSidePots(hand);
 

@@ -86,7 +86,6 @@ void calculateSidePots(Hand& hand) {
         // in multi-player all-in situations while maintaining chip conservation.
         for (size_t j = 0; j < hand.players.size(); ++j) {
             if (!hand.players[j]) continue;
-            if (idx < hand.folded.size() && hand.folded[idx]) continue;
             if (j < hand.folded.size() && hand.folded[j]) continue;
             int other_bet = (j < hand.player_bets.size()) ? hand.player_bets[j] : 0;
             if (other_bet > matched_bet) {
