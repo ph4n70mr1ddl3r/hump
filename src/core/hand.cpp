@@ -12,6 +12,7 @@
 namespace poker {
 
 void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Player* big_blind) {
+    (void)dealer;
     // Reset hand state
     hand.id = "hand_" + common::uuid::generate();
     hand.table = nullptr; // caller should set

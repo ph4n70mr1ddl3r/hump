@@ -3,9 +3,9 @@
 
 PlayerStateManager::PlayerStateManager(ConnectionManager& connection_manager, TableManager& table_manager, int grace_time_ms, int removal_time_ms, std::function<void(const std::string&)> on_player_removed_callback)
     : connection_manager_(connection_manager),
-      table_manager_(table_manager),
       grace_time_ms_(grace_time_ms),
       removal_time_ms_(removal_time_ms),
+      table_manager_(table_manager),
       on_player_removed_callback_(on_player_removed_callback)
 {
 }

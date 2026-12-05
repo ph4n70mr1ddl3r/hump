@@ -35,19 +35,19 @@ make -j$(nproc)
 
 This produces two executables:
 
-- `server/poker_server`
-- `client/poker_bot`
+- `poker_server`
+- `poker_bot`
 
 ### Running the Server
 
 ```bash
-./server/poker_server --port 8080 --ample-time 30 --removal-timeout 60
+./poker_server --port 8080 --ample-time 30 --removal-timeout 60
 ```
 
 ### Running the Client (Bot)
 
 ```bash
-./client/poker_bot --server ws://localhost:8080 --name RandomBot
+./poker_bot localhost 8080 RandomBot
 ```
 
 Run two instances in separate terminals to start a heads‑up game.

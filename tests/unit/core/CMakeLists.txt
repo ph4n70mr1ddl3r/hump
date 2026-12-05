@@ -19,3 +19,23 @@ gtest_discover_tests(betting_rules_test)
 add_executable(pot_test pot_test.cpp)
 target_link_libraries(pot_test gtest_main common core)
 gtest_discover_tests(pot_test)
+
+# pot_side_pot_test
+add_executable(pot_side_pot_test pot_side_pot_test.cpp)
+target_link_libraries(pot_side_pot_test gtest_main common core)
+gtest_discover_tests(pot_side_pot_test)
+
+# min_raise_test
+add_executable(min_raise_test min_raise_test.cpp)
+target_link_libraries(min_raise_test gtest_main common core)
+gtest_discover_tests(min_raise_test)
+
+# min_raise_bug_test
+add_executable(min_raise_bug_test min_raise_bug_test.cpp)
+target_link_libraries(min_raise_bug_test gtest_main server_lib common core)
+gtest_discover_tests(min_raise_bug_test)
+
+# min_raise_documentation_test
+add_executable(min_raise_documentation_test min_raise_documentation_test.cpp)
+target_link_libraries(min_raise_documentation_test gtest_main common core)
+gtest_discover_tests(min_raise_documentation_test)

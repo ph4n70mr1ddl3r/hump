@@ -27,6 +27,7 @@ int BettingRules::calculateMaxRaise(int player_stack) {
 }
 
 BettingState BettingRules::applyAction(Action action, int amount, const BettingState& round, int player_stack) {
+    (void)player_stack;
     BettingState new_round = round;
     switch (action) {
         case Action::FOLD:

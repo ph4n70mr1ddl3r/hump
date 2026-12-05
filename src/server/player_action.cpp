@@ -263,6 +263,7 @@ int getMinRaise(const Hand& hand) {
 }
 
 int getMaxRaise(const Hand& hand, const Player& player) {
+    (void)hand;
     return player.stack;
 }
 

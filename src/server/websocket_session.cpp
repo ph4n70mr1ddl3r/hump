@@ -78,6 +78,7 @@ void WebSocketSession::on_accept(beast::error_code ec)
         {
             if (kind == beast::websocket::frame_type::pong)
             {
+                (void)payload;
                 boost::system::error_code ec;
                 self->pong_timeout_timer_.cancel(ec);
                 if (ec && ec != boost::asio::error::operation_aborted) {
@@ -104,6 +105,7 @@ void WebSocketSession::do_read()
 
 void WebSocketSession::on_read(beast::error_code ec, std::size_t bytes_transferred)
 {
+    (void)bytes_transferred;
     if (ec)
     {
         if (ec != websocket::error::closed)
@@ -156,6 +158,7 @@ void WebSocketSession::do_write()
 
 void WebSocketSession::on_write(beast::error_code ec, std::size_t bytes_transferred)
 {
+    (void)bytes_transferred;
     if (ec)
     {
         common::log::log(common::log::Level::ERROR, "WebSocket write error: " + ec.message());

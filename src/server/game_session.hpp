@@ -36,7 +36,7 @@ public:
     void broadcastActionApplied(const std::string& player_id, const std::string& action, int amount);
 
     // Send hand_completed to all clients
-    void broadcastHandCompleted();
+    void broadcastHandCompleted(const Hand* hand_override = nullptr);
 
     // Register a WebSocket session for a player
     void registerSession(const std::string& player_id, std::shared_ptr<WebSocketSession> session);

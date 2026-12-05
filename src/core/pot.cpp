@@ -108,8 +108,8 @@ void calculateSidePots(Hand& hand) {
             // Eligible players are those with bet >= current_bet
             for (size_t j = i; j < indices.size(); ++j) {
                 size_t orig_idx = indices[j];
-                if (orig_idx < hand.players.size() && hand.players[orig_idx]) {
-                    side_pot.eligible_players.push_back(hand.players[orig_idx]);
+                if (orig_idx < active_players.size()) {
+                    side_pot.eligible_players.push_back(active_players[orig_idx].player);
                 }
             }
 

@@ -343,9 +343,9 @@ void GameSession::broadcastActionApplied(const std::string& player_id, const std
     broadcastJson(message);
 }
 
-void GameSession::broadcastHandCompleted()
+void GameSession::broadcastHandCompleted(const Hand* hand_override)
 {
-    const Hand* hand = table_manager_.getCurrentHand();
+    const Hand* hand = hand_override ? hand_override : table_manager_.getCurrentHand();
     if (!hand) {
         common::log::log(common::log::Level::ERROR, "broadcastHandCompleted: no current hand");
         return;
@@ -558,7 +558,7 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
         sendJson(session, createErrorResponse("invalid_input", "Missing 'name' field"));
         return;
     }
-    std::string name = std::move(payload.at("name").get<std::string>());
+    std::string name = payload.at("name").get<std::string>();
     if (name.empty()) {
         sendJson(session, createErrorResponse("invalid_input", "Player name cannot be empty"));
         return;
@@ -727,8 +727,8 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
         sendJson(session, createErrorResponse("invalid_input", "Missing required fields (hand_id, action, amount)"));
         return;
     }
-    std::string hand_id = std::move(payload.at("hand_id").get<std::string>());
-    std::string action = std::move(payload.at("action").get<std::string>());
+    std::string hand_id = payload.at("hand_id").get<std::string>();
+    std::string action = payload.at("action").get<std::string>();
     int amount = payload.at("amount").get<int>();
 
     if (action != "fold" && action != "call" && action != "raise") {
@@ -788,7 +788,7 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
     }
 
     // Send action request to next player if hand not completed
-    if (hand_after && hand_after->current_player_to_act)
+    if (hand_after && !poker::isHandComplete(*hand_after) && hand_after->current_player_to_act)
     {
         sendActionRequest(hand_after->current_player_to_act->id);
     }
@@ -796,8 +796,11 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
     // Check if hand is complete
     if (hand_after && poker::isHandComplete(*hand_after)) {
         common::log::log(common::log::Level::INFO, "Hand completed: " + hand_after->id);
-        broadcastHandCompleted();
+        // Distribute pot and update stacks before broadcasting so clients
+        // receive final (post-distribution) stacks.
+        Hand hand_copy = *hand_after;
         table_manager_.endHand();
+        broadcastHandCompleted(&hand_copy);
     }
 }
 
@@ -816,6 +819,7 @@ void GameSession::handlePing(std::shared_ptr<WebSocketSession> session)
 
 void GameSession::handleTopUp(const nlohmann::json& payload, std::shared_ptr<WebSocketSession> session)
 {
+    (void)payload;
     if (!session) {
         common::log::log(common::log::Level::ERROR, "handleTopUp: null session");
         return;
