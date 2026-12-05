@@ -44,3 +44,8 @@ gtest_discover_tests(min_raise_documentation_test)
 add_executable(new_min_raise_test new_min_raise_test.cpp)
 target_link_libraries(new_min_raise_test gtest_main common core server_lib)
 gtest_discover_tests(new_min_raise_test)
+
+# new_validate_action_test
+add_executable(new_validate_action_test new_validate_action_test.cpp)
+target_link_libraries(new_validate_action_test gtest_main common core server_lib)
+gtest_discover_tests(new_validate_action_test)
