@@ -22,7 +22,7 @@ TEST(FullHandFlowTest, BasicHandStart) {
     EXPECT_EQ(hand.players[0], &player1);
     EXPECT_EQ(hand.players[1], &player2);
     EXPECT_EQ(hand.current_betting_round, BettingRound::PREFLOP);
-    EXPECT_EQ(hand.pot, 0);
+    EXPECT_EQ(hand.pot, 6);
     EXPECT_EQ(hand.side_pots.size(), 0);
     
     // Verify each player has 2 hole cards
@@ -70,8 +70,8 @@ TEST(FullHandFlowTest, FullHandWithAllInSidePot) {
     bool applied = poker::applyAction(hand, &player2, "raise", 50);
     EXPECT_TRUE(applied);
     
-    // Player1 calls all-in with 100 (total stack)
-    applied = poker::applyAction(hand, &player1, "call", 100);
+    // Player1 calls all-in with remaining stack (98 after small blind)
+    applied = poker::applyAction(hand, &player1, "call", 98);
     EXPECT_TRUE(applied);
     
     // Calculate side pots
@@ -80,9 +80,11 @@ TEST(FullHandFlowTest, FullHandWithAllInSidePot) {
     // Should have at least one side pot
     EXPECT_GE(hand.side_pots.size(), 1);
     
-    // Verify total pot amount matches sum of bets
+    // Verify total chips conserved across pot and side pots
     int total_bets = hand.player_bets[0] + hand.player_bets[1];
-    EXPECT_EQ(hand.pot, total_bets);
+    int total_in_pots = hand.pot;
+    for (const auto& sp : hand.side_pots) total_in_pots += sp.amount;
+    EXPECT_EQ(total_in_pots, total_bets);
     
     // Simulate remaining betting rounds (simplified: just advance)
     poker::advanceBettingRound(hand); // PREFLOP -> FLOP
@@ -108,20 +110,20 @@ TEST(FullHandFlowTest, PotDistribution) {
     poker::applyAction(hand, &player1, "call", 50);
     poker::applyAction(hand, &player2, "call", 50);
     
-    // Pot should be 100
-    EXPECT_EQ(hand.pot, 100);
-    
+    // Pot should be 106 (blinds 6 + 50 + 50)
+    EXPECT_EQ(hand.pot, 106);
+
     // Distribute pot to player1 (winner)
     std::vector<Player*> winners = {&player1};
     pot::distributePot(hand, winners);
-    
+
     // Pot should be zero after distribution
     EXPECT_EQ(hand.pot, 0);
-    
-    // Player1 stack should increase by 100
-    EXPECT_EQ(player1.stack, 250);
+
+    // Player1 stack should increase by 106
+    EXPECT_EQ(player1.stack, 254);
     // Player2 stack unchanged (except the 50 already subtracted)
-    EXPECT_EQ(player2.stack, 150);
+    EXPECT_EQ(player2.stack, 146);
 }
 
 // Test that player bets are tracked correctly
@@ -133,18 +135,18 @@ TEST(FullHandFlowTest, PlayerBetsTracking) {
     Hand hand;
     poker::startHand(hand, deck, &player1, &player1, &player2);
     
-    // Initial player_bets should be zero for both
+    // Initial player_bets include blinds
     EXPECT_EQ(hand.player_bets.size(), 2);
-    EXPECT_EQ(hand.player_bets[0], 0);
-    EXPECT_EQ(hand.player_bets[1], 0);
-    
+    EXPECT_EQ(hand.player_bets[0], 2);
+    EXPECT_EQ(hand.player_bets[1], 4);
+
     // Player1 raises 20
     poker::applyAction(hand, &player1, "raise", 20);
-    EXPECT_EQ(hand.player_bets[0], 20);
-    EXPECT_EQ(hand.player_bets[1], 0);
-    
+    EXPECT_EQ(hand.player_bets[0], 22);
+    EXPECT_EQ(hand.player_bets[1], 4);
+
     // Player2 calls 20
     poker::applyAction(hand, &player2, "call", 20);
-    EXPECT_EQ(hand.player_bets[0], 20);
-    EXPECT_EQ(hand.player_bets[1], 20);
+    EXPECT_EQ(hand.player_bets[0], 22);
+    EXPECT_EQ(hand.player_bets[1], 24);
 }

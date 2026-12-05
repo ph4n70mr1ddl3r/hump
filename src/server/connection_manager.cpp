@@ -37,10 +37,20 @@ void ConnectionManager::startGraceTimer(const std::string& player_id, int grace_
     }
 
     timers.grace_timer->expires_after(std::chrono::milliseconds(grace_time_ms));
-    timers.grace_timer->async_wait([player_id, on_expiry](const boost::system::error_code& ec) {
+    timers.grace_timer->async_wait([this, player_id, on_expiry](const boost::system::error_code& ec) {
         if (!ec)
         {
             on_expiry(player_id);
+            std::lock_guard<std::mutex> lock(timers_mutex_);
+            auto it = timers_.find(player_id);
+            if (it != timers_.end())
+            {
+                it->second.grace_timer.reset();
+                if (!it->second.grace_timer && !it->second.removal_timer)
+                {
+                    timers_.erase(it);
+                }
+            }
         }
     });
 }
@@ -59,10 +69,20 @@ void ConnectionManager::startRemovalTimer(const std::string& player_id, int remo
     }
 
     timers.removal_timer->expires_after(std::chrono::milliseconds(removal_time_ms));
-    timers.removal_timer->async_wait([player_id, on_expiry](const boost::system::error_code& ec) {
+    timers.removal_timer->async_wait([this, player_id, on_expiry](const boost::system::error_code& ec) {
         if (!ec)
         {
             on_expiry(player_id);
+            std::lock_guard<std::mutex> lock(timers_mutex_);
+            auto it = timers_.find(player_id);
+            if (it != timers_.end())
+            {
+                it->second.removal_timer.reset();
+                if (!it->second.grace_timer && !it->second.removal_timer)
+                {
+                    timers_.erase(it);
+                }
+            }
         }
     });
 }

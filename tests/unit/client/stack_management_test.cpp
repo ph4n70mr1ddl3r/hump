@@ -10,29 +10,29 @@ TEST(StackManagementTest, ShouldTopUpBelowThreshold) {
 }
 
 TEST(StackManagementTest, ShouldTopUpAtOrAboveThreshold) {
-    // Threshold is STARTING_STACK (400); top up when stack < STARTING_STACK
-    EXPECT_TRUE(sm::shouldTopUp(20));   // 20 < 400 → should top up
-    EXPECT_TRUE(sm::shouldTopUp(100));  // 100 < 400 → should top up
-    EXPECT_FALSE(sm::shouldTopUp(400)); // 400 >= 400 → should not top up
-    EXPECT_FALSE(sm::shouldTopUp(1000)); // 1000 >= 400 → should not top up
+    // Threshold is 5BB (20 chips); top up when stack < 20
+    EXPECT_FALSE(sm::shouldTopUp(20));
+    EXPECT_FALSE(sm::shouldTopUp(100));
+    EXPECT_FALSE(sm::shouldTopUp(400));
+    EXPECT_FALSE(sm::shouldTopUp(1000));
 }
 
 TEST(StackManagementTest, TopUpAmount) {
     EXPECT_EQ(sm::topUpAmount(0), 400);
     EXPECT_EQ(sm::topUpAmount(10), 390);
     EXPECT_EQ(sm::topUpAmount(19), 381);
-    EXPECT_EQ(sm::topUpAmount(20), 380);
-    EXPECT_EQ(sm::topUpAmount(399), 1);
+    EXPECT_EQ(sm::topUpAmount(20), 0);
+    EXPECT_EQ(sm::topUpAmount(100), 0);
     EXPECT_EQ(sm::topUpAmount(400), 0);
-    EXPECT_EQ(sm::topUpAmount(401), 0); // already above target, no top-up needed
+    EXPECT_EQ(sm::topUpAmount(401), 0);
 }
 
 TEST(StackManagementTest, TopUp) {
     EXPECT_EQ(sm::topUp(0), 400);
     EXPECT_EQ(sm::topUp(10), 400);
     EXPECT_EQ(sm::topUp(19), 400);
-    EXPECT_EQ(sm::topUp(20), 400);
-    EXPECT_EQ(sm::topUp(399), 400);
+    EXPECT_EQ(sm::topUp(20), 20);
+    EXPECT_EQ(sm::topUp(100), 100);
     EXPECT_EQ(sm::topUp(400), 400);
-    EXPECT_EQ(sm::topUp(401), 401); // no change
+    EXPECT_EQ(sm::topUp(401), 401);
 }

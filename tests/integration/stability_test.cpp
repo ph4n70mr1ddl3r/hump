@@ -46,7 +46,7 @@ TEST_F(StabilityTest, OneHundredConsecutiveHands) {
         int iter = 0;
         while (!poker::isHandComplete(hand) && iter < max_iterations) {
             // Determine active player (simplified: assume hand.current_player_index)
-            Player* active_player = hand.players[hand.current_player_index];
+            Player* active_player = hand.current_player_to_act;
             
             // Find active player index and compute betting amounts
             int active_player_index = -1;

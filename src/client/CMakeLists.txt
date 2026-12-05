@@ -6,8 +6,8 @@ add_library(client_lib STATIC
 )
 
 target_include_directories(client_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(client_lib PUBLIC core common)
+target_link_libraries(client_lib PUBLIC common core)
 
 # Client executable
 add_executable(poker_bot main.cpp)
-target_link_libraries(poker_bot PUBLIC client_lib core common  Boost::boost)
+target_link_libraries(poker_bot PUBLIC client_lib common core Boost::boost)
