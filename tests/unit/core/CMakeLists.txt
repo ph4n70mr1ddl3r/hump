@@ -54,3 +54,8 @@ gtest_discover_tests(new_validate_action_test)
 add_executable(all_in_call_validation_test all_in_call_validation_test.cpp)
 target_link_libraries(all_in_call_validation_test gtest_main common core server_lib)
 gtest_discover_tests(all_in_call_validation_test)
+
+# core_apply_action_reraise_test
+add_executable(core_apply_action_reraise_test core_apply_action_reraise_test.cpp)
+target_link_libraries(core_apply_action_reraise_test gtest_main common core)
+gtest_discover_tests(core_apply_action_reraise_test)
