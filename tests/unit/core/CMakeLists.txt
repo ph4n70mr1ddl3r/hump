@@ -49,3 +49,8 @@ gtest_discover_tests(new_min_raise_test)
 add_executable(new_validate_action_test new_validate_action_test.cpp)
 target_link_libraries(new_validate_action_test gtest_main common core server_lib)
 gtest_discover_tests(new_validate_action_test)
+
+# all_in_call_validation_test
+add_executable(all_in_call_validation_test all_in_call_validation_test.cpp)
+target_link_libraries(all_in_call_validation_test gtest_main common core server_lib)
+gtest_discover_tests(all_in_call_validation_test)

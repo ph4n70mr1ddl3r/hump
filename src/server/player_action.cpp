@@ -66,9 +66,12 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
         // but player should be able to check when they've already contributed
         // more than opponents.
         if (required_call > 0) {
-            // Player is facing a bet: must call the exact amount
+            // Player is facing a bet: must call the exact amount, or call all-in for less.
             if (amount != required_call) {
-                return false;
+                bool is_all_in_short_call = (amount == player.stack && player.stack < required_call);
+                if (!is_all_in_short_call) {
+                    return false;
+                }
             }
         } else {
             // Player already has highest bet or more: check (0) is valid,
