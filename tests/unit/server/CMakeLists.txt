@@ -30,7 +30,4 @@ add_executable(test_bug_temporary test_bug_temporary.cpp)
 target_link_libraries(test_bug_temporary gtest_main server_lib common core)
 gtest_discover_tests(test_bug_temporary)
 
-# new_validate_action_edge_test
-add_executable(new_validate_action_edge_test tests/unit/server/new_validate_action_edge_test.cpp)
-target_link_libraries(new_validate_action_edge_test gtest_main server_lib common core)
-gtest_discover_tests(new_validate_action_edge_test)
+# new_validate_action_edge_test (removed - file missing)

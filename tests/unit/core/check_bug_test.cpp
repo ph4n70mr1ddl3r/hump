@@ -4,17 +4,13 @@
 #include "server/player_action.hpp"
 
 /**
- * Edge case test: validateAction check/raise behavior
- * when player already has the highest bet.
+ * Bug hunt test: validateAction should allow check (amount=0)
+ * when player already has the highest bet (required_call < 0).
+ * 
+ * Scenario: Player1 has bet 2, Player2 (current) has bet 5.
+ * Player2 has already put in more than Player1, so Player2 can check.
  */
-
-/**
- * Test: Check is valid when required_call < 0 (player has contributed more than highest bet)
- * This verifies the bug fix: player should be able to check (amount=0) when required_call is negative.
- */
-TEST(ValidateActionEdge, CheckWhenRequiredCallNegative) {
-    // Player1 has bet 2, Player2 (current) has bet 5
-    // Player2 has already put in more than Player1, so Player2 can check
+TEST(CheckBugHunt, CheckWhenRequiredCallNegative) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -35,10 +31,10 @@ TEST(ValidateActionEdge, CheckWhenRequiredCallNegative) {
 }
 
 /**
- * Test: Check is valid when required_call == 0 (bets are equal)
+ * Bug hunt test: validateAction should allow check (amount=0)
+ * when players have equal bets (required_call == 0).
  */
-TEST(ValidateActionEdge, CheckWhenRequiredCallZero) {
-    // Both players have bet 4 (equal highest)
+TEST(CheckBugHunt, CheckWhenBetsEqual) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -46,6 +42,7 @@ TEST(ValidateActionEdge, CheckWhenRequiredCallZero) {
     Hand hand;
     poker::startHand(hand, deck, &p1, &p1, &p2);
 
+    // Both players have bet 4 (equal highest)
     hand.player_bets[0] = 4;
     hand.player_bets[1] = 4;
     hand.folded = {false, false};
@@ -53,15 +50,14 @@ TEST(ValidateActionEdge, CheckWhenRequiredCallZero) {
 
     // Player2 should be able to check (amount=0) since required_call = 0
     bool result = player_action::validateAction(hand, p2, "call", 0);
-    EXPECT_TRUE(result) << "Player should be able to check when required_call == 0";
+    EXPECT_TRUE(result) << "Player should be able to check when bets are equal";
 }
 
 /**
- * Test: Check fails when facing a bet (required_call > 0)
+ * Bug hunt test: validateAction should NOT allow check (amount=0)
+ * when player is facing a bet (required_call > 0).
  */
-TEST(ValidateActionEdge, CheckFailsWhenFacingBet) {
-    // Player1 has bet 4, Player2 has bet 2
-    // Player2 needs to call 2 to match Player1's bet
+TEST(CheckBugHunt, CheckFailsWhenFacingBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -69,6 +65,8 @@ TEST(ValidateActionEdge, CheckFailsWhenFacingBet) {
     Hand hand;
     poker::startHand(hand, deck, &p1, &p1, &p2);
 
+    // Player1 has bet 4, Player2 has bet 2
+    // Player2 needs to call 2 to match Player1's bet
     hand.player_bets[0] = 4;
     hand.player_bets[1] = 2;
     hand.folded = {false, false};
@@ -80,10 +78,9 @@ TEST(ValidateActionEdge, CheckFailsWhenFacingBet) {
 }
 
 /**
- * Test: Call with correct amount when facing a bet
+ * Bug hunt test: validateAction call with correct amount when facing a bet.
  */
-TEST(ValidateActionEdge, CallWithCorrectAmountWhenFacingBet) {
-    // Player1 has bet 4, Player2 has bet 2
+TEST(CheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -91,6 +88,7 @@ TEST(ValidateActionEdge, CallWithCorrectAmountWhenFacingBet) {
     Hand hand;
     poker::startHand(hand, deck, &p1, &p1, &p2);
 
+    // Player1 has bet 4, Player2 has bet 2
     hand.player_bets[0] = 4;
     hand.player_bets[1] = 2;
     hand.folded = {false, false};
@@ -106,10 +104,9 @@ TEST(ValidateActionEdge, CallWithCorrectAmountWhenFacingBet) {
 }
 
 /**
- * Test: Call positive amount when bets are equal is invalid (would be a raise)
+ * Bug hunt test: validateAction call positive amount when bets are equal is invalid.
  */
-TEST(ValidateActionEdge, CallPositiveAmountWhenEqualBetsInvalid) {
-    // Both players have bet 4 (equal highest)
+TEST(CheckBugHunt, CallPositiveAmountWhenEqualBetsInvalid) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -117,6 +114,7 @@ TEST(ValidateActionEdge, CallPositiveAmountWhenEqualBetsInvalid) {
     Hand hand;
     poker::startHand(hand, deck, &p1, &p1, &p2);
 
+    // Both players have bet 4 (equal highest)
     hand.player_bets[0] = 4;
     hand.player_bets[1] = 4;
     hand.folded = {false, false};
@@ -128,12 +126,65 @@ TEST(ValidateActionEdge, CallPositiveAmountWhenEqualBetsInvalid) {
 }
 
 /**
- * Test: Raise is valid when player already has highest bet
- * as separate from call validation
+ * Bug hunt test: raise sets min_raise correctly after a raise.
+ * Per NLHE rules, after a raise, min_raise = new_total_bet + (new_total_bet - previous_max_bet)
  */
-TEST(ValidateActionEdge, RaiseWhenPlayerHasHighestBet) {
-    // Player1 has bet 4, Player2 (current) has bet 6
-    // Player2 has already put in more than Player1, so Player2 can raise
+TEST(MinRaiseBugHunt, RaiseSetsMinRaiseCorrectlyHeadsUp) {
+    Player p1{"p1", "Player1", 100, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "Player2", 100, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Deck deck;
+    Hand hand;
+    poker::startHand(hand, deck, &p1, &p1, &p2);
+
+    // After startHand: player_bets = {2, 4}, min_raise = 4
+
+    // Player 1 (small blind) raises to total bet of 8 (amount = 6 additional)
+    // Current max bet is 4 (big blind), player 1's current bet is 2
+    // Correct min_raise after raise to 8 should be: 8 + (8 - 4) = 12
+    bool applied = poker::applyAction(hand, &p1, "raise", 6);
+    EXPECT_TRUE(applied);
+
+    // min_raise should be 12: new_total_bet(8) + raise_size(8-4) = 12
+    EXPECT_EQ(hand.min_raise, 12)
+        << "min_raise should be 12 after raise to 8 per NLHE rule";
+}
+
+/**
+ * Bug hunt test: min_raise enforcement for re-raise validation.
+ * After a raise to 8, a re-raise to 6 should be invalid (below min_raise=12),
+ * and a re-raise to 12 should be valid (at min_raise).
+ */
+TEST(MinRaiseBugHunt, MinRaiseEnforcesMinimumReRaise) {
+    Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Deck deck;
+    Hand hand;
+    poker::startHand(hand, deck, &p1, &p1, &p2);
+
+    // Player 1 (small blind) raises by 6 (total contribution = 8)
+    poker::applyAction(hand, &p1, "raise", 6);
+
+    // After the raise, min_raise should be 12
+    // A re-raise to 6 should be INVALID (below min_raise)
+    // A re-raise to 12 should be VALID (at min_raise)
+
+    // Player 2 (big blind) tries to re-raise to 6 - should fail
+    bool result = player_action::validateAction(hand, p2, "raise", 6);
+    EXPECT_FALSE(result) << "Re-raise to 6 should be invalid when min_raise = 12";
+
+    // Player 2 tries to re-raise to 12 - should succeed
+    result = player_action::validateAction(hand, p2, "raise", 12);
+    EXPECT_TRUE(result) << "Re-raise to 12 should be valid when min_raise = 12";
+}
+
+/**
+ * Bug hunt test: check is valid when player already has highest bet.
+ * This tests the fix for the validateAction check bug where required_call < 0
+ * should allow check (amount=0).
+ */
+TEST(CheckBugHunt, CheckValidWhenPlayerHasHighestBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -142,45 +193,13 @@ TEST(ValidateActionEdge, RaiseWhenPlayerHasHighestBet) {
     poker::startHand(hand, deck, &p1, &p1, &p2);
 
     // After startHand: player_bets = {2, 4}
-    // Now set Player2's bet to 6 (highest) and Player1's to 4
+    // Now set player_bets to simulate Player2 having bet more
     hand.player_bets[0] = 4; // Player1 bet 4
     hand.player_bets[1] = 6; // Player2 bet 6 (more than Player1)
     hand.folded = {false, false};
     hand.current_player_to_act = &p2; // It's Player2's turn
-    hand.min_raise = 4; // Set min_raise
 
-    // Player2 should be able to raise (amount > 0 is valid for raise action
-    // when player already has highest bet, as separate from call validation)
-    bool result = player_action::validateAction(hand, p2, "raise", 8);
-    // Raising should be valid - the raise has separate logic from call
-    EXPECT_TRUE(result) << "Player should be able to raise when they already have highest bet";
-}
-
-/**
- * Test: Re-raise below min_raise is invalid even when player has highest bet
- */
-TEST(ValidateActionEdge, ReRaiseBelowMinRaiseInvalid) {
-    Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
-    Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
-
-    Deck deck;
-    Hand hand;
-    poker::startHand(hand, deck, &p1, &p1, &p2);
-
-    // Set up: Player1 bet 4, Player2 bet 6 (highest)
-    hand.player_bets[0] = 4;
-    hand.player_bets[1] = 6;
-    hand.folded = {false, false};
-    hand.current_player_to_act = &p2;
-    hand.min_raise = 12; // Set min_raise to 12 (from previous raise)
-
-    // Player2 re-raises by 6 (total bet becomes 12)
-    // This should be valid since 12 >= min_raise(12)
-    bool result = player_action::validateAction(hand, p2, "raise", 6);
-    EXPECT_TRUE(result) << "Re-raise to min_raise should be valid";
-
-    // Player2 re-raises by 5 (total bet becomes 11)
-    // This should be invalid since 11 < min_raise(12)
-    bool result_below = player_action::validateAction(hand, p2, "raise", 5);
-    EXPECT_FALSE(result_below) << "Re-raise below min_raise should be invalid";
+    // Player2 should be able to check (amount=0) since they already have the highest bet
+    bool result = player_action::validateAction(hand, p2, "call", 0);
+    EXPECT_TRUE(result) << "Player should be able to check when they already have the highest bet";
 }

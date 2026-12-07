@@ -12,15 +12,9 @@ option(BUILD_CLIENT "Build client executable" ON)
 # Include directories
 include_directories(${CMAKE_SOURCE_DIR}/src)
 
-# Find Boost - use pre-configured stub if not found
-if(BUILD_TESTS)
-    find_package(Boost 1.70 QUIET)
-    if(NOT Boost_FOUND)
-        # Use local stub headers for Boost
-        include_directories(/tmp/opencode/boost-prefix/usr/include)
-        add_definitions(-DBOOST_ALL_NO_LIB -DBOOST_DISABLE_THREADS)
-    endif()
-endif()
+# Use local stub headers for Boost (since Boost libraries may not be available)
+include_directories(/tmp/opencode/boost-prefix/usr/include)
+add_definitions(-DBOOST_ALL_NO_LIB -DBOOST_DISABLE_THREADS)
 
 # nlohmann/json via FetchContent
 include(FetchContent)
