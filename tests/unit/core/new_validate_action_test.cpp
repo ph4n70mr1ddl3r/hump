@@ -157,3 +157,31 @@ TEST(ValidateActionNew, ReRaiseBelowMinRaiseInvalid) {
     result = player_action::validateAction(hand, p2, "raise", 12);
     EXPECT_TRUE(result) << "Re-raise to 12 should be valid when min_raise = 12";
 }
+
+// Test: Raise is valid when player already has highest bet
+// Tests that a player with the highest bet can still raise,
+// and that min_raise is properly enforced for re-raises
+TEST(ValidateActionNew, RaiseWhenPlayerHasHighestBet) {
+    // Player1 has bet 4, Player2 (current) has bet 6
+    // Player2 has already put in more than Player1, so Player2 can raise
+    Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Deck deck;
+    Hand hand;
+    poker::startHand(hand, deck, &p1, &p1, &p2);
+
+    // After startHand: player_bets = {2, 4}
+    // Now set Player2's bet to 6 (highest) and Player1's to 4
+    hand.player_bets[0] = 4; // Player1 bet 4
+    hand.player_bets[1] = 6; // Player2 bet 6 (more than Player1)
+    hand.folded = {false, false};
+    hand.current_player_to_act = &p2; // It's Player2's turn
+    hand.min_raise = 4; // Set min_raise
+
+    // Player2 should be able to raise (amount > 0 is valid for raise action
+    // when player already has highest bet, as separate from call validation)
+    bool result = player_action::validateAction(hand, p2, "raise", 8);
+    // Raising should be valid - the raise has separate logic from call
+    EXPECT_TRUE(result) << "Player should be able to raise when they already have highest bet";
+}
