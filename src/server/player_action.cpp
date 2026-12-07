@@ -82,7 +82,8 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
         }
     }
 
-    // Raise must be at least min raise (total bet must be at least min_raise)
+    // Raise must be at least min raise (total bet must be at least min_raise),
+    // except a short all-in raise is allowed when the player cannot reach min_raise.
     if (action == "raise") {
         // Find current player's current bet
         int player_current_bet = 0;
@@ -96,7 +97,10 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
         // The total bet after raising must be at least min_raise
         int total_bet_after_raise = player_current_bet + amount;
         if (total_bet_after_raise < hand.min_raise) {
-            return false;
+            bool is_all_in_short_raise = (amount == player.stack);
+            if (!is_all_in_short_raise) {
+                return false;
+            }
         }
     }
 

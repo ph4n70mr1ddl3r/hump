@@ -31,3 +31,8 @@ target_link_libraries(test_bug_temporary gtest_main server_lib common core)
 gtest_discover_tests(test_bug_temporary)
 
 # new_validate_action_edge_test (removed - file missing)
+
+# all_in_short_raise_validation_test
+add_executable(all_in_short_raise_validation_test all_in_short_raise_validation_test.cpp)
+target_link_libraries(all_in_short_raise_validation_test gtest_main server_lib common core)
+gtest_discover_tests(all_in_short_raise_validation_test)
