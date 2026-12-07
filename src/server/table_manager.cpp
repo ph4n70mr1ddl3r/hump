@@ -91,7 +91,8 @@ bool TableManager::startHand() {
     // Determine dealer position (use table_.dealer_button_position)
     // For now, set current player to act as the small blind (seat after dealer)
     hand.current_player_to_act = (table_.dealer_button_position == 0) ? table_.seat_2 : table_.seat_1;
-    hand.min_raise = common::constants::BIG_BLIND;
+    // Minimum raise-to preflop is one big blind above the posted big blind.
+    hand.min_raise = common::constants::BIG_BLIND * 2;
     hand.history.clear();
     hand.winners.clear();
     hand.completed_at = 0;

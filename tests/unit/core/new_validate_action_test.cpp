@@ -177,7 +177,7 @@ TEST(ValidateActionNew, RaiseWhenPlayerHasHighestBet) {
     hand.player_bets[1] = 6; // Player2 bet 6 (more than Player1)
     hand.folded = {false, false};
     hand.current_player_to_act = &p2; // It's Player2's turn
-    hand.min_raise = 4; // Set min_raise
+    hand.min_raise = 8; // Set min_raise-to (BB*2)
 
     // Player2 should be able to raise (amount > 0 is valid for raise action
     // when player already has highest bet, as separate from call validation)

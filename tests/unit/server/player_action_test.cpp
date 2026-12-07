@@ -3,6 +3,7 @@
 #include "core/hand.hpp"
 #include "core/deck.hpp"
 #include "core/models/player.hpp"
+#include "core/models/table.hpp"
 #include "server/player_action.hpp"
 
 namespace {
@@ -22,7 +23,8 @@ struct RaiseFixture {
 
 TEST(PlayerActionTest, RaiseSetsMinRaiseToNewTotalPlusIncrement) {
     RaiseFixture f;
-    ASSERT_EQ(f.hand.min_raise, common::constants::BIG_BLIND);
+    // Preflop minimum raise-to is one big blind above the current bet (BB).
+    ASSERT_EQ(f.hand.min_raise, common::constants::BIG_BLIND * 2);
     ASSERT_EQ(f.hand.player_bets[0], common::constants::SMALL_BLIND);
     ASSERT_EQ(f.hand.player_bets[1], common::constants::BIG_BLIND);
 
@@ -34,6 +36,21 @@ TEST(PlayerActionTest, RaiseSetsMinRaiseToNewTotalPlusIncrement) {
     // Under NLHE the next raise must be at least the previous total bet
     // plus the size of the previous raise: 10 + 6 = 16.
     EXPECT_EQ(f.hand.min_raise, 16);
+}
+
+TEST(PlayerActionTest, PreflopRaiseCannotBeJustACallOfBigBlind) {
+    RaiseFixture f;
+    // SB posted 2, BB is 4. "Raising" by 2 would only match the BB (total 4),
+    // which is a call, not a legal raise. Min raise-to preflop is 8 total.
+    EXPECT_FALSE(player_action::validateAction(f.hand, f.sb, "raise", 2));
+    EXPECT_FALSE(player_action::applyAction(f.hand, f.sb, "raise", 2));
+
+    // Minimum legal raise is to 8 total => SB adds 6 more (2 + 6 = 8).
+    EXPECT_FALSE(player_action::validateAction(f.hand, f.sb, "raise", 5));
+    EXPECT_TRUE(player_action::validateAction(f.hand, f.sb, "raise", 6));
+    EXPECT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 6));
+    EXPECT_EQ(f.hand.player_bets[0], 8);
+    EXPECT_EQ(f.hand.min_raise, 12); // raise size was 4 (8-4), so next min is 12
 }
 
 TEST(PlayerActionTest, ReRaiseBelowCurrentBetIsRejected) {

@@ -27,7 +27,8 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     hand.side_pots.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
     hand.current_player_to_act = small_blind;
-    hand.min_raise = common::constants::BIG_BLIND;
+    // Minimum raise-to preflop is one big blind above the posted big blind.
+    hand.min_raise = common::constants::BIG_BLIND * 2;
     hand.history.clear();
     hand.winners.clear();
     hand.completed_at = 0;
