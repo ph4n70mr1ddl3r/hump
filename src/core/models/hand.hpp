@@ -3,6 +3,7 @@
 #include "../card.hpp"
 #include "../deck.hpp"
 #include "table.hpp"
+#include "player.hpp"
 #include "../../common/constants.hpp"
 #include <vector>
 #include <string>
@@ -70,8 +71,8 @@ struct Hand {
             return true;
         }
 
-        // Check if all active players have equal bets and have each been
-        // given a chance to act at the current bet level.
+        // Check if all active players have acted and no one who can still
+        // respond to the current bet owes chips.
         int target_bet = -1;
         for (size_t i = 0; i < players.size(); ++i) {
             if (i >= folded.size() || folded[i]) {
@@ -80,17 +81,44 @@ struct Hand {
             if (i >= player_bets.size()) {
                 return false;
             }
-            if (target_bet == -1) {
-                target_bet = player_bets[i];
-            } else if (player_bets[i] != target_bet) {
-                return false;
+
+            const int bet = player_bets[i];
+            if (target_bet == -1 || bet > target_bet) {
+                target_bet = bet;
             }
+
             if (i >= has_acted.size() || !has_acted[i]) {
                 return false;
             }
         }
 
-        return target_bet >= 0;
+        if (target_bet < 0) {
+            return false;
+        }
+
+        for (size_t i = 0; i < players.size(); ++i) {
+            if (i >= folded.size() || folded[i]) {
+                continue;
+            }
+            if (i >= player_bets.size()) {
+                return false;
+            }
+
+            const int bet = player_bets[i];
+            if (bet == target_bet) {
+                continue;
+            }
+
+            // A short all-in (no chips left) is allowed to be below the
+            // target bet; anyone else still owes a response.
+            const Player* player = players[i];
+            const bool is_all_in = (player != nullptr && player->stack == 0);
+            if (!is_all_in) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     [[nodiscard]] Player* getCurrentPlayer() const {
