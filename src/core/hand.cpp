@@ -88,6 +88,13 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
                 break;
             }
         }
+        // If the hand is now complete (only one active player remains),
+        // mark it complete and clear the actor instead of toggling to the
+        // (folded-out) opponent. Mirrors the server-side fold-to-win fix.
+        if (poker::isHandComplete(hand)) {
+            hand.last_advanced_round = BettingRound::SHOWDOWN;
+            hand.current_player_to_act = nullptr;
+        }
     } else if (action == "call") {
         if (amount > player->stack) return false;
         if (amount < 0) return false;
@@ -172,8 +179,9 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     hand.history.push_back(history_entry);
 
     // Move to next player (simplified)
-    // In heads-up, toggle between two players
-    if (hand.players.size() == 2) {
+    // In heads-up, toggle between two players, unless the hand is already
+    // complete (e.g. fold-to-win), in which case the actor stays cleared.
+    if (hand.players.size() == 2 && hand.current_player_to_act != nullptr) {
         hand.current_player_to_act = (hand.current_player_to_act == hand.players[0]) ? hand.players[1] : hand.players[0];
     }
 
