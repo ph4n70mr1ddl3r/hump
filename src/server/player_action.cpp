@@ -238,11 +238,15 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                 std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
                 hand.min_raise = common::constants::BIG_BLIND;
                 if (!hand.players.empty()) {
-                    if (hand.current_betting_round == BettingRound::FLOP) {
-                        size_t small_blind_idx = (hand.table && hand.table->dealer_button_position == 0) ? 1 : 0;
-                        if (small_blind_idx < hand.players.size()) {
-                            hand.current_player_to_act = hand.players[small_blind_idx];
-                        }
+                    // Heads-up postflop action starts with the big blind (the player
+                    // who is not the button/small blind). Preflop order is handled
+                    // when the hand is created.
+                    size_t big_blind_idx = 1;
+                    if (hand.table) {
+                        big_blind_idx = (hand.table->dealer_button_position == 0) ? 0 : 1;
+                    }
+                    if (big_blind_idx < hand.players.size()) {
+                        hand.current_player_to_act = hand.players[big_blind_idx];
                     } else {
                         hand.current_player_to_act = hand.players[0];
                     }

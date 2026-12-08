@@ -81,7 +81,8 @@ TEST(PlayerActionTest, LimpingDoesNotEndPreflopBeforeBigBlindActs) {
 
     ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
     EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
-    EXPECT_EQ(f.hand.current_player_to_act, &f.sb);
+    // Heads-up postflop: big blind acts first.
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
     EXPECT_EQ(f.hand.community_cards.size(), 3u);
 }
 
@@ -90,15 +91,16 @@ TEST(PlayerActionTest, CheckOnFlopDoesNotEndRoundBeforeOpponentActs) {
     ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 2));
     ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
     ASSERT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
-    ASSERT_EQ(f.hand.current_player_to_act, &f.sb);
+    // Heads-up postflop: big blind acts first.
+    ASSERT_EQ(f.hand.current_player_to_act, &f.bb);
 
     // One check is not a completed round - the other player still acts.
-    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 0));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
     EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
-    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.sb);
     EXPECT_EQ(f.hand.community_cards.size(), 3u);
 
-    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 0));
     EXPECT_EQ(f.hand.current_betting_round, BettingRound::TURN);
     EXPECT_EQ(f.hand.community_cards.size(), 4u);
 }
@@ -127,10 +129,12 @@ TEST(PlayerActionTest, MinRaiseResetsAtStartOfEachBettingRound) {
     ASSERT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
 
     // The preflop minimum no longer applies once a new street begins.
+    // Heads-up postflop: big blind acts first.
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
     EXPECT_EQ(f.hand.min_raise, common::constants::BIG_BLIND);
-    EXPECT_TRUE(player_action::validateAction(f.hand, f.sb, "raise", 20));
+    EXPECT_TRUE(player_action::validateAction(f.hand, f.bb, "raise", 20));
 
-    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 20));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "raise", 20));
     // A bet of 20 sets the next minimum raise to 40 (20 + 20).
     EXPECT_EQ(f.hand.min_raise, 40);
 }
@@ -154,4 +158,22 @@ TEST(PlayerActionTest, FoldToWinDoesNotAdvanceBettingRoundOrDealCommunityCards) 
     EXPECT_EQ(f.hand.player_bets[1], bb_bet_before);
     EXPECT_TRUE(poker::isHandComplete(f.hand));
     EXPECT_EQ(f.hand.last_advanced_round, BettingRound::SHOWDOWN);
+}
+
+TEST(PlayerActionTest, PostflopActionStartsWithBigBlindInHeadsUp) {
+    RaiseFixture f;
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 2));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    ASSERT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+
+    // Heads-up rule: preflop the button/SB acts first, postflop the BB acts first.
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 0));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::FLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.sb);
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 0));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::TURN);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
 }
