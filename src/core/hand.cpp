@@ -118,8 +118,9 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
             }
         }
         int new_total_bet = player_current_bet + amount;
-        // A raise must meet the minimum total bet (same semantics as hand.min_raise).
-        if (new_total_bet < hand.min_raise) {
+        // A raise must meet the minimum total bet, unless it's a short all-in.
+        bool is_all_in_short_raise = (amount == player->stack && new_total_bet < hand.min_raise);
+        if (new_total_bet < hand.min_raise && !is_all_in_short_raise) {
             return false;
         }
         player->stack -= amount;
@@ -131,9 +132,10 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
                 break;
             }
         }
-        // Calculate new minimum raise: new_total_bet + (new_total_bet - current_max_bet)
+        // Calculate new minimum raise: new_total_bet + (new_total_bet - current_max_bet).
+        // A short all-in raise does not establish a new minimum raise.
         int raise_size = new_total_bet - current_max_bet;
-        if (raise_size > 0) {
+        if (!is_all_in_short_raise && raise_size > 0) {
             hand.min_raise = new_total_bet + raise_size;
         }
     } else {

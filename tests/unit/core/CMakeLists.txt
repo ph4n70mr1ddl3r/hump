@@ -59,3 +59,8 @@ gtest_discover_tests(all_in_call_validation_test)
 add_executable(core_apply_action_reraise_test core_apply_action_reraise_test.cpp)
 target_link_libraries(core_apply_action_reraise_test gtest_main common core)
 gtest_discover_tests(core_apply_action_reraise_test)
+
+# short_all_in_raise_core_test
+add_executable(short_all_in_raise_core_test short_all_in_raise_core_test.cpp)
+target_link_libraries(short_all_in_raise_core_test gtest_main common core)
+gtest_discover_tests(short_all_in_raise_core_test)
