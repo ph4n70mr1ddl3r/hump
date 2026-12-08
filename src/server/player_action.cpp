@@ -93,9 +93,23 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
                 break;
             }
         }
-        
-        // The total bet after raising must be at least min_raise
+
+        // Find the current maximum bet among all players.
+        int current_max_bet = 0;
+        for (size_t i = 0; i < hand.player_bets.size() && i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.player_bets[i] > current_max_bet) {
+                current_max_bet = hand.player_bets[i];
+            }
+        }
+
+        // A raise must actually increase the bet beyond the current maximum.
+        // A zero or non-increasing amount is not a raise (it would be a check/call).
         int total_bet_after_raise = player_current_bet + amount;
+        if (total_bet_after_raise <= current_max_bet) {
+            return false;
+        }
+
+        // The total bet after raising must be at least min_raise
         if (total_bet_after_raise < hand.min_raise) {
             bool is_all_in_short_raise = (amount == player.stack);
             if (!is_all_in_short_raise) {
@@ -142,6 +156,12 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
             }
         }
         int new_total_bet = player_current_bet + amount;
+
+        // A raise must actually increase the bet beyond the current maximum.
+        if (new_total_bet <= current_max_bet) {
+            return false;
+        }
+
         int raise_size = new_total_bet - current_max_bet;
         bool is_all_in_short_raise = (amount == player.stack && new_total_bet < hand.min_raise);
 
