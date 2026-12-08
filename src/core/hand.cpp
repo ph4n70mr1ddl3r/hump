@@ -118,6 +118,10 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
             }
         }
         int new_total_bet = player_current_bet + amount;
+        // A raise must actually increase the bet beyond the current maximum.
+        if (new_total_bet <= current_max_bet) {
+            return false;
+        }
         // A raise must meet the minimum total bet, unless it's a short all-in.
         bool is_all_in_short_raise = (amount == player->stack && new_total_bet < hand.min_raise);
         if (new_total_bet < hand.min_raise && !is_all_in_short_raise) {
