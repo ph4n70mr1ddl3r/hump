@@ -134,3 +134,24 @@ TEST(PlayerActionTest, MinRaiseResetsAtStartOfEachBettingRound) {
     // A bet of 20 sets the next minimum raise to 40 (20 + 20).
     EXPECT_EQ(f.hand.min_raise, 40);
 }
+
+TEST(PlayerActionTest, FoldToWinDoesNotAdvanceBettingRoundOrDealCommunityCards) {
+    RaiseFixture f;
+    ASSERT_EQ(f.hand.current_betting_round, BettingRound::PREFLOP);
+    ASSERT_TRUE(f.hand.community_cards.empty());
+    int pot_before = f.hand.pot;
+    int sb_bet_before = f.hand.player_bets[0];
+    int bb_bet_before = f.hand.player_bets[1];
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "fold", 0));
+
+    EXPECT_TRUE(f.hand.folded[0]);
+    EXPECT_FALSE(f.hand.folded[1]);
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::PREFLOP);
+    EXPECT_TRUE(f.hand.community_cards.empty());
+    EXPECT_EQ(f.hand.pot, pot_before);
+    EXPECT_EQ(f.hand.player_bets[0], sb_bet_before);
+    EXPECT_EQ(f.hand.player_bets[1], bb_bet_before);
+    EXPECT_TRUE(poker::isHandComplete(f.hand));
+    EXPECT_EQ(f.hand.last_advanced_round, BettingRound::SHOWDOWN);
+}

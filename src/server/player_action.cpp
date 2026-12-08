@@ -206,41 +206,46 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
     if (hand.players.size() == 2) {
         // Check if current betting round is complete
         if (hand.isBettingRoundComplete() && hand.current_betting_round != BettingRound::SHOWDOWN) {
-            BettingRound previous_round = hand.current_betting_round;
-            if (hand.current_betting_round == BettingRound::PREFLOP) {
-                hand.current_betting_round = BettingRound::FLOP;
-                for (int i = 0; i < 3; ++i) {
+            if (poker::isHandComplete(hand)) {
+                hand.last_advanced_round = BettingRound::SHOWDOWN;
+                hand.current_player_to_act = nullptr;
+            } else {
+                BettingRound previous_round = hand.current_betting_round;
+                if (hand.current_betting_round == BettingRound::PREFLOP) {
+                    hand.current_betting_round = BettingRound::FLOP;
+                    for (int i = 0; i < 3; ++i) {
+                        if (!hand.deck.empty()) {
+                            hand.community_cards.push_back(hand.deck.deal());
+                        }
+                    }
+                } else if (hand.current_betting_round == BettingRound::FLOP) {
+                    hand.current_betting_round = BettingRound::TURN;
                     if (!hand.deck.empty()) {
                         hand.community_cards.push_back(hand.deck.deal());
                     }
-                }
-            } else if (hand.current_betting_round == BettingRound::FLOP) {
-                hand.current_betting_round = BettingRound::TURN;
-                if (!hand.deck.empty()) {
-                    hand.community_cards.push_back(hand.deck.deal());
-                }
-            } else if (hand.current_betting_round == BettingRound::TURN) {
-                hand.current_betting_round = BettingRound::RIVER;
-                if (!hand.deck.empty()) {
-                    hand.community_cards.push_back(hand.deck.deal());
-                }
-            } else if (hand.current_betting_round == BettingRound::RIVER) {
-                hand.current_betting_round = BettingRound::SHOWDOWN;
-            }
-            hand.last_advanced_round = previous_round;
-            for (size_t i = 0; i < hand.player_bets.size(); ++i) {
-                hand.player_bets[i] = 0;
-            }
-            std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
-            hand.min_raise = common::constants::BIG_BLIND;
-            if (!hand.players.empty()) {
-                if (hand.current_betting_round == BettingRound::FLOP) {
-                    size_t small_blind_idx = (hand.table && hand.table->dealer_button_position == 0) ? 1 : 0;
-                    if (small_blind_idx < hand.players.size()) {
-                        hand.current_player_to_act = hand.players[small_blind_idx];
+                } else if (hand.current_betting_round == BettingRound::TURN) {
+                    hand.current_betting_round = BettingRound::RIVER;
+                    if (!hand.deck.empty()) {
+                        hand.community_cards.push_back(hand.deck.deal());
                     }
-                } else {
-                    hand.current_player_to_act = hand.players[0];
+                } else if (hand.current_betting_round == BettingRound::RIVER) {
+                    hand.current_betting_round = BettingRound::SHOWDOWN;
+                }
+                hand.last_advanced_round = previous_round;
+                for (size_t i = 0; i < hand.player_bets.size(); ++i) {
+                    hand.player_bets[i] = 0;
+                }
+                std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
+                hand.min_raise = common::constants::BIG_BLIND;
+                if (!hand.players.empty()) {
+                    if (hand.current_betting_round == BettingRound::FLOP) {
+                        size_t small_blind_idx = (hand.table && hand.table->dealer_button_position == 0) ? 1 : 0;
+                        if (small_blind_idx < hand.players.size()) {
+                            hand.current_player_to_act = hand.players[small_blind_idx];
+                        }
+                    } else {
+                        hand.current_player_to_act = hand.players[0];
+                    }
                 }
             }
         } else {
