@@ -88,7 +88,13 @@ struct Hand {
             }
 
             if (i >= has_acted.size() || !has_acted[i]) {
-                return false;
+                // An all-in player (no chips left) cannot respond to a bet,
+                // so they need not have acted this round for it to be complete.
+                const Player* acting_player = (i < players.size()) ? players[i] : nullptr;
+                const bool is_all_in = (acting_player != nullptr && acting_player->stack == 0);
+                if (!is_all_in) {
+                    return false;
+                }
             }
         }
 
