@@ -18,7 +18,10 @@ TEST(ShortAllInCallRoundCompletion, RoundCompletesWhenShortStackCallsAllIn) {
     EXPECT_TRUE(hand.isBettingRoundComplete());
 }
 
-TEST(ShortAllInCallRoundCompletion, RoundNotCompleteWhenShortStackHasNotActed) {
+// p2 is all-in (stack 0) and so cannot respond to the bet; per the fix in
+// acaf1c4 the round is complete even though p2 has not acted this round.
+// (This previously expected false, contradicting that intentional change.)
+TEST(ShortAllInCallRoundCompletion, RoundCompletesWhenAllInShortStackHasNotActed) {
     Player p1{"p1", "P1", 100, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "P2", 0, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -31,7 +34,7 @@ TEST(ShortAllInCallRoundCompletion, RoundNotCompleteWhenShortStackHasNotActed) {
     hand.current_player_to_act = &p2;
     hand.min_raise = 100;
 
-    EXPECT_FALSE(hand.isBettingRoundComplete());
+    EXPECT_TRUE(hand.isBettingRoundComplete());
 }
 
 TEST(ShortAllInCallRoundCompletion, RoundNotCompleteWhenUnequalBetsAndPlayerNotAllIn) {
