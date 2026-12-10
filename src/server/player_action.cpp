@@ -252,12 +252,50 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                     hand.current_betting_round = BettingRound::SHOWDOWN;
                 }
                 hand.last_advanced_round = previous_round;
+                // Return any uncalled excess before the bets are reset
+                // below. A round can only complete with unequal bets when
+                // the lower bettor is all-in for less, so the amount the
+                // highest bettor put in above the next-highest bet was
+                // never called and can no longer be won by anyone.
+                // Resetting player_bets without this would erase the
+                // excess from the record and award it to the hand winner
+                // when the pot is later distributed.
+                {
+                    int highest_bet = 0;
+                    int matched_bet = 0;
+                    for (size_t i = 0; i < hand.players.size(); ++i) {
+                        if (!hand.players[i] || i >= hand.player_bets.size()) continue;
+                        if (i < hand.folded.size() && hand.folded[i]) continue;
+                        int bet = hand.player_bets[i];
+                        if (bet > highest_bet) {
+                            matched_bet = highest_bet;
+                            highest_bet = bet;
+                        } else if (bet > matched_bet) {
+                            // Includes bet == highest_bet: a bet matched
+                            // by another player is fully matched, so the
+                            // second-highest value must count duplicates.
+                            matched_bet = bet;
+                        }
+                    }
+                    for (size_t i = 0; i < hand.players.size(); ++i) {
+                        if (!hand.players[i] || i >= hand.player_bets.size()) continue;
+                        if (i < hand.folded.size() && hand.folded[i]) continue;
+                        int excess = hand.player_bets[i] - matched_bet;
+                        if (excess <= 0) continue;
+                        if (excess > hand.pot) excess = hand.pot;
+                        hand.players[i]->stack += excess;
+                        hand.pot -= excess;
+                        hand.player_bets[i] -= excess;
+                    }
+                }
                 for (size_t i = 0; i < hand.player_bets.size(); ++i) {
                     hand.player_bets[i] = 0;
                 }
                 std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
                 hand.min_raise = common::constants::BIG_BLIND;
-                if (!hand.players.empty()) {
+                if (hand.current_betting_round == BettingRound::SHOWDOWN) {
+                    hand.current_player_to_act = nullptr;
+                } else if (!hand.players.empty()) {
                     // Heads-up postflop action starts with the big blind (the player
                     // who is not the button/small blind). Preflop order is handled
                     // when the hand is created.

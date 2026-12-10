@@ -47,6 +47,11 @@ add_executable(validate_action_raise_bug_test validate_action_raise_bug_test.cpp
 target_link_libraries(validate_action_raise_bug_test gtest_main server_lib common core)
 gtest_discover_tests(validate_action_raise_bug_test)
 
+# uncalled_excess_on_round_advance_test
+add_executable(uncalled_excess_on_round_advance_test uncalled_excess_on_round_advance_test.cpp)
+target_link_libraries(uncalled_excess_on_round_advance_test gtest_main server_lib common core)
+gtest_discover_tests(uncalled_excess_on_round_advance_test)
+
 # player_removal_test
 add_executable(player_removal_test player_removal_test.cpp)
 target_link_libraries(player_removal_test gtest_main server_lib common core)
