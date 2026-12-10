@@ -84,3 +84,8 @@ gtest_discover_tests(core_apply_action_raise_bug_test)
 add_executable(core_apply_action_fold_bug_test core_apply_action_fold_bug_test.cpp)
 target_link_libraries(core_apply_action_fold_bug_test gtest_main common core)
 gtest_discover_tests(core_apply_action_fold_bug_test)
+
+# short_stack_blind_post_test
+add_executable(short_stack_blind_post_test short_stack_blind_post_test.cpp)
+target_link_libraries(short_stack_blind_post_test gtest_main common core)
+gtest_discover_tests(short_stack_blind_post_test)

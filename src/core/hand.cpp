@@ -37,15 +37,23 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     int small_blind_amount = common::constants::SMALL_BLIND;
     int big_blind_amount = common::constants::BIG_BLIND;
 
-    if (small_blind && small_blind->stack >= small_blind_amount) {
-        small_blind->stack -= small_blind_amount;
-        hand.pot += small_blind_amount;
-        hand.player_bets[0] = small_blind_amount;
+    // A player who cannot cover the full blind posts all of their remaining
+    // chips (all-in blind) rather than nothing.
+    if (small_blind) {
+        int amount = std::min(small_blind->stack, small_blind_amount);
+        if (amount > 0) {
+            small_blind->stack -= amount;
+            hand.pot += amount;
+            hand.player_bets[0] = amount;
+        }
     }
-    if (big_blind && big_blind->stack >= big_blind_amount) {
-        big_blind->stack -= big_blind_amount;
-        hand.pot += big_blind_amount;
-        hand.player_bets[1] = big_blind_amount;
+    if (big_blind) {
+        int amount = std::min(big_blind->stack, big_blind_amount);
+        if (amount > 0) {
+            big_blind->stack -= amount;
+            hand.pot += amount;
+            hand.player_bets[1] = amount;
+        }
     }
 
     // Deal hole cards
