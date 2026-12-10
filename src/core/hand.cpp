@@ -87,6 +87,28 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         hand.player_bets.resize(hand.players.size(), 0);
     }
 
+    // Reject actions from a player who is not in this hand, or who has
+    // already folded. Without this an outsider's call/raise moved chips
+    // into the pot with no matching player_bets entry, a folded player
+    // could put chips in behind a hand they had left, and either case
+    // advanced the turn and recorded bogus history. Mirrors the
+    // server-side canAct check.
+    {
+        size_t actor_index = hand.players.size();
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] == player) {
+                actor_index = i;
+                break;
+            }
+        }
+        if (actor_index == hand.players.size()) {
+            return false;
+        }
+        if (actor_index < hand.folded.size() && hand.folded[actor_index]) {
+            return false;
+        }
+    }
+
     // Simplified validation
     if (action == "fold") {
         // Mark player folded
