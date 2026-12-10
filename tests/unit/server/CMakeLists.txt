@@ -56,3 +56,8 @@ gtest_discover_tests(uncalled_excess_on_round_advance_test)
 add_executable(player_removal_test player_removal_test.cpp)
 target_link_libraries(player_removal_test gtest_main server_lib common core)
 gtest_discover_tests(player_removal_test)
+
+# action_request_options_test
+add_executable(action_request_options_test action_request_options_test.cpp)
+target_link_libraries(action_request_options_test gtest_main server_lib common core)
+gtest_discover_tests(action_request_options_test)

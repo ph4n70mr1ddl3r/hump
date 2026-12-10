@@ -337,6 +337,58 @@ bool canAct(const Hand& hand, const Player& player) {
     return false;
 }
 
+ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player) {
+    ActionRequestOptions opts;
+
+    int max_bet = 0;
+    int player_bet = 0;
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        if (i >= hand.player_bets.size()) {
+            break;
+        }
+        if (hand.player_bets[i] > max_bet) {
+            max_bet = hand.player_bets[i];
+        }
+        if (hand.players[i] && hand.players[i] == &player) {
+            player_bet = hand.player_bets[i];
+        }
+    }
+
+    const int required_call = std::max(0, max_bet - player_bet);
+    const int stack = std::max(0, player.stack);
+    // A short-stacked player's call is all-in for less than the amount
+    // owed. Advertise (and let the client send) the chips they would
+    // actually put in; advertising the full amount owed would exceed
+    // their stack and be rejected by validateAction.
+    opts.call_amount = std::min(required_call, stack);
+    // Raise amounts are additional chips on top of the player's current
+    // bet, so an all-in raise puts in the player's whole remaining stack.
+    opts.min_raise = std::max(0, hand.min_raise - player_bet);
+    opts.max_raise = stack;
+
+    int active_players = 0;
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        if (hand.players[i] && (i >= hand.folded.size() || !hand.folded[i])) {
+            active_players++;
+        }
+    }
+    if (active_players > 1) {
+        opts.possible_actions.push_back("fold");
+    }
+
+    // Call (including a check for 0, and a short all-in call for the
+    // player's whole stack) is available whenever the player has chips.
+    if (stack > 0) {
+        opts.possible_actions.push_back("call");
+    }
+
+    if (opts.max_raise > 0 && opts.max_raise >= opts.min_raise) {
+        opts.possible_actions.push_back("raise");
+    }
+
+    return opts;
+}
+
 int getMinRaise(const Hand& hand) {
     return hand.min_raise;
 }

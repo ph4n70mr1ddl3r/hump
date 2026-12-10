@@ -1,4 +1,5 @@
 #include "game_session.hpp"
+#include "player_action.hpp"
 #include "../common/json_serialization.hpp"
 #include "../common/uuid.hpp"
 #include "../common/constants.hpp"
@@ -214,61 +215,17 @@ void GameSession::sendActionRequest(const std::string& player_id)
     // Log action request for timeout tracking
     player->last_action_timestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
 
-    // Determine possible actions based on current betting state
+    // Determine possible actions based on current betting state. The
+    // amounts advertised here must be ones validateAction will accept,
+    // including a short all-in call for less than the amount owed.
+    auto options = player_action::computeActionOptions(*hand, *player);
     nlohmann::json possible_actions = nlohmann::json::array();
-
-    // Calculate call amount: amount needed to match the highest bet
-    int call_amount = 0;
-    int max_bet = 0;
-    int player_bet = 0;
-
-    // Find the highest bet in the current round
-    for (size_t i = 0; i < hand->players.size(); ++i) {
-        if (i < hand->player_bets.size()) {
-            if (hand->player_bets[i] > max_bet) {
-                max_bet = hand->player_bets[i];
-            }
-            if (hand->players[i] && hand->players[i]->id == player_id) {
-                player_bet = hand->player_bets[i];
-            }
-        }
+    for (const auto& action : options.possible_actions) {
+        possible_actions.push_back(action);
     }
-
-    // Call amount is the difference between max bet and player's current bet
-    call_amount = max_bet - player_bet;
-
-    // Fold is always available if it's their turn (unless heads-up and other player folded)
-    int active_players = 0;
-    for (size_t i = 0; i < hand->players.size(); ++i) {
-        if (hand->players[i] && i < hand->folded.size() && !hand->folded[i]) {
-            active_players++;
-        }
-    }
-    if (active_players > 1) {
-        possible_actions.push_back("fold");
-    }
-
-    // Call is available if there's a bet to call and player has enough chips
-    if (call_amount > 0 && player->stack >= call_amount) {
-        possible_actions.push_back("call");
-    } else if (call_amount == 0 && player->stack > 0) {
-        // Can check (call 0) when facing no bet
-        possible_actions.push_back("call");
-    }
-
-    // Get min raise from hand
-    int min_raise = hand->min_raise;
-    
-    // Calculate raise range in terms of ADDITIONAL chips (not total bet)
-    // min_raise_additional: minimum additional chips to put in (hand->min_raise - player_bet)
-    // max_raise_additional: additional chips possible (player->stack - call_amount)
-    int min_raise_additional = std::max(0, min_raise - player_bet);
-    int max_raise_additional = player->stack - call_amount;
-
-    // Check if player can raise (must be able to at least call and then raise to min)
-    if (max_raise_additional >= min_raise_additional && max_raise_additional > 0) {
-        possible_actions.push_back("raise");
-    }
+    int call_amount = options.call_amount;
+    int min_raise_additional = options.min_raise;
+    int max_raise_additional = options.max_raise;
 
     // Timeout (configurable, default 30 seconds)
     int timeout_ms = action_timeout_ms_;
