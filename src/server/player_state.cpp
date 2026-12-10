@@ -42,22 +42,26 @@ void PlayerStateManager::onGraceTimerExpired(const std::string& player_id)
     {
         player->is_sitting_out = true;
     }
-    // Start removal timer
-    if (on_player_removed_callback_)
-    {
-        connection_manager_.startRemovalTimer(player_id, removal_time_ms_, on_player_removed_callback_);
-    }
+    // Start removal timer. It must route through onRemovalTimerExpired --
+    // merely invoking the removed-callback here announced the removal
+    // without ever taking the player off the table, so their seat was
+    // never freed. The timer is started even without a callback, since
+    // removal from the table does not depend on notification.
+    connection_manager_.startRemovalTimer(player_id, removal_time_ms_,
+        [this](const std::string& pid) { onRemovalTimerExpired(pid); });
 }
 
 void PlayerStateManager::onRemovalTimerExpired(const std::string& player_id)
 {
-    // Remove player from table
-    table_manager_.removePlayer(player_id);
-    // Notify game session to broadcast player_removed
+    // Notify first: listeners (e.g. GameSession::broadcastPlayerRemoved)
+    // look the player up to report details such as their seat, which is
+    // no longer available once they have been removed from the table.
     if (on_player_removed_callback_)
     {
         on_player_removed_callback_(player_id);
     }
+    // Remove player from table
+    table_manager_.removePlayer(player_id);
 }
 
 bool PlayerStateManager::isActive(const Player& player) const
