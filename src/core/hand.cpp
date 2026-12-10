@@ -111,6 +111,11 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
 
     // Simplified validation
     if (action == "fold") {
+        // A fold moves no chips, so its amount must be 0 (mirrors the
+        // server-side validateAction check).
+        if (amount != 0) {
+            return false;
+        }
         // Mark player folded
         for (size_t i = 0; i < hand.players.size(); ++i) {
             if (hand.players[i] == player) {
@@ -128,6 +133,37 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     } else if (action == "call") {
         if (amount > player->stack) return false;
         if (amount < 0) return false;
+        // A call must match the amount owed to reach the highest bet (or
+        // be a short all-in call for the player's whole remaining stack);
+        // when nothing is owed the only valid call amount is 0 (a check).
+        // Without this a player facing a bet could act for 0 or any short
+        // amount and be marked as having acted, and a player could "call"
+        // more than owed and become the highest bettor without the raise
+        // validation below ever running. Mirrors the server-side
+        // validateAction check.
+        {
+            int player_current_bet = 0;
+            int current_max_bet = 0;
+            for (size_t i = 0; i < hand.players.size(); ++i) {
+                if (hand.players[i] == player && i < hand.player_bets.size()) {
+                    player_current_bet = hand.player_bets[i];
+                }
+                if (hand.players[i] && i < hand.player_bets.size() &&
+                    hand.player_bets[i] > current_max_bet) {
+                    current_max_bet = hand.player_bets[i];
+                }
+            }
+            int required_call = current_max_bet - player_current_bet;
+            if (required_call > 0) {
+                bool is_all_in_short_call =
+                    (amount == player->stack && amount > 0 && player->stack < required_call);
+                if (amount != required_call && !is_all_in_short_call) {
+                    return false;
+                }
+            } else if (amount != 0) {
+                return false;
+            }
+        }
         player->stack -= amount;
         hand.pot += amount;
         // Update player's total bet amount

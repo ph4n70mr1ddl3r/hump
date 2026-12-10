@@ -70,8 +70,9 @@ TEST(FullHandFlowTest, FullHandWithAllInSidePot) {
     bool applied = poker::applyAction(hand, &player2, "raise", 50);
     EXPECT_TRUE(applied);
     
-    // Player1 calls all-in with remaining stack (98 after small blind)
-    applied = poker::applyAction(hand, &player1, "call", 98);
+    // Player1 puts in all remaining stack (98 after small blind) as an
+    // all-in raise to 100, short of the minimum raise but all-in
+    applied = poker::applyAction(hand, &player1, "raise", 98);
     EXPECT_TRUE(applied);
     
     // Calculate side pots
@@ -106,12 +107,14 @@ TEST(FullHandFlowTest, PotDistribution) {
     Hand hand;
     poker::startHand(hand, deck, &player1, &player1, &player2);
     
-    // Both players call a bet of 50
-    poker::applyAction(hand, &player1, "call", 50);
-    poker::applyAction(hand, &player2, "call", 50);
+    // Player1 raises so both players have put in 50 total: raise 48 on
+    // top of the small blind, then player2 calls the 46 owed on top of
+    // the big blind
+    poker::applyAction(hand, &player1, "raise", 48);
+    poker::applyAction(hand, &player2, "call", 46);
     
-    // Pot should be 106 (blinds 6 + 50 + 50)
-    EXPECT_EQ(hand.pot, 106);
+    // Pot should be 100 (50 from each player)
+    EXPECT_EQ(hand.pot, 100);
 
     // Distribute pot to player1 (winner)
     std::vector<Player*> winners = {&player1};
@@ -120,10 +123,10 @@ TEST(FullHandFlowTest, PotDistribution) {
     // Pot should be zero after distribution
     EXPECT_EQ(hand.pot, 0);
 
-    // Player1 stack should increase by 106
-    EXPECT_EQ(player1.stack, 254);
+    // Player1 stack should increase by 100
+    EXPECT_EQ(player1.stack, 250);
     // Player2 stack unchanged (except the 50 already subtracted)
-    EXPECT_EQ(player2.stack, 146);
+    EXPECT_EQ(player2.stack, 150);
 }
 
 // Test that player bets are tracked correctly
@@ -145,8 +148,8 @@ TEST(FullHandFlowTest, PlayerBetsTracking) {
     EXPECT_EQ(hand.player_bets[0], 22);
     EXPECT_EQ(hand.player_bets[1], 4);
 
-    // Player2 calls 20
-    poker::applyAction(hand, &player2, "call", 20);
+    // Player2 calls 18 to match player1's total bet of 22
+    poker::applyAction(hand, &player2, "call", 18);
     EXPECT_EQ(hand.player_bets[0], 22);
-    EXPECT_EQ(hand.player_bets[1], 24);
+    EXPECT_EQ(hand.player_bets[1], 22);
 }
