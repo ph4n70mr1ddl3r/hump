@@ -382,7 +382,19 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
         opts.possible_actions.push_back("call");
     }
 
-    if (opts.max_raise > 0 && opts.max_raise >= opts.min_raise) {
+    // A raise is available whenever putting in the player's whole stack
+    // would take their total bet above the current maximum. Covering the
+    // full minimum raise is not required: validateAction accepts a short
+    // all-in raise below min_raise, so gating on max_raise >= min_raise
+    // hid that legal raise from short-stacked players entirely. In that
+    // case the whole stack is the only legal raise amount, so cap the
+    // advertised min_raise at the stack to keep the advertised
+    // [min_raise, max_raise] range non-empty and acceptable.
+    const bool can_raise = stack > 0 && player_bet + stack > max_bet;
+    if (can_raise && opts.max_raise < opts.min_raise) {
+        opts.min_raise = opts.max_raise;
+    }
+    if (can_raise) {
         opts.possible_actions.push_back("raise");
     }
 
