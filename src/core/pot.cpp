@@ -174,19 +174,15 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
         }
 
         // Distribute main pot following button order for odd chips
-        size_t winner_idx = 0;
-        for (size_t i = 0; i < winners.size(); ++i) {
-            if (!winners[i]) continue;
-            // Find this winner in the sorted-by-seat order
-            while (winner_idx < winner_seat_indices.size() && winner_seat_indices[winner_idx].second != i) {
-                ++winner_idx;
-            }
-            if (winner_idx < winner_seat_indices.size()) {
-                int amount = share + (static_cast<int>(winner_idx) < remainder ? 1 : 0);
-                if (amount > 0) {
-                    awardPot(winners[i], amount);
-                }
-                ++winner_idx;
+        // winner_seat_indices is already sorted by seat (ascending = button order)
+        // from the selection sort above. Distribute odd chips (remainder) to the
+        // earliest positions (lowest seat numbers) first.
+        for (size_t i = 0; i < winner_seat_indices.size(); ++i) {
+            size_t orig_idx = winner_seat_indices[i].second;
+            if (!winners[orig_idx]) continue;
+            int amount = share + (static_cast<int>(i) < remainder ? 1 : 0);
+            if (amount > 0) {
+                awardPot(winners[orig_idx], amount);
             }
         }
         hand.pot = 0;

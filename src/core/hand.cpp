@@ -4,6 +4,7 @@
 #include "pot.hpp"
 #include "../common/constants.hpp"
 #include "../common/uuid.hpp"
+#include "../server/player_action.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <cstdlib>
@@ -33,30 +34,8 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     hand.winners.clear();
     hand.completed_at = 0;
 
-    // Post blinds
-    int small_blind_amount = common::constants::SMALL_BLIND;
-    int big_blind_amount = common::constants::BIG_BLIND;
-
-    // A player who cannot cover the full blind posts all of their remaining
-    // chips (all-in blind) rather than nothing.
-    if (small_blind) {
-        int amount = std::min(small_blind->stack, small_blind_amount);
-        if (amount > 0) {
-            small_blind->stack -= amount;
-            hand.pot += amount;
-            hand.player_bets[0] = amount;
-        }
-    }
-    if (big_blind) {
-        int amount = std::min(big_blind->stack, big_blind_amount);
-        if (amount > 0) {
-            big_blind->stack -= amount;
-            hand.pot += amount;
-            hand.player_bets[1] = amount;
-        }
-    }
-
-    // Deal hole cards
+    // Deal hole cards (blind posting is handled by table_manager.cpp::startHand()
+    // in the server flow to avoid duplicate logic).
     dealHoleCards(hand, hand.deck);
 }
 
@@ -117,7 +96,111 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         }
     }
 
-    // Simplified validation
+    // Simplified validation ensures consistent action validation
+    // regardless of which code path is taken. This mirrors the
+    // server-side validateAction logic.
+    if (action != "fold" && action != "call" && action != "raise") {
+        return false;
+    }
+    if (amount < 0) {
+        return false;
+    }
+
+    // Fold action must have amount of 0
+    if (action == "fold" && amount != 0) {
+        return false;
+    }
+
+    // Validate player stack invariants
+    if (player->stack < 0) {
+        return false;
+    }
+
+    // Check player has enough stack for call/raise
+    if (action == "call" || action == "raise") {
+        if (amount > player->stack) {
+            return false;
+        }
+    }
+
+    // Validate call amount is correct (must match difference to highest bet)
+    if (action == "call") {
+        // Find the highest bet among all players (excluding current player)
+        int max_bet = 0;
+        for (size_t i = 0; i < hand.players.size() && i < hand.player_bets.size(); ++i) {
+            if (hand.players[i] && hand.player_bets[i] > max_bet) {
+                max_bet = hand.player_bets[i];
+            }
+        }
+        
+        // Get current player's current bet
+        int player_current_bet = 0;
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.players[i] == player && i < hand.player_bets.size()) {
+                player_current_bet = hand.player_bets[i];
+                break;
+            }
+        }
+        
+        int required_call = max_bet - player_current_bet;
+        
+        // Allow exact call amount when facing a bet, or check (0) when player
+        // already has the highest bet (required_call <= 0).
+        // Bug fix: previously required required_call == 0 to allow check,
+        // but player should be able to check when they've already contributed
+        // more than opponents.
+        if (required_call > 0) {
+            // Player is facing a bet: must call the exact amount, or call all-in for less.
+            if (amount != required_call) {
+                bool is_all_in_short_call = (amount == player->stack && player->stack < required_call);
+                if (!is_all_in_short_call) {
+                    return false;
+                }
+            }
+        } else {
+            // Player already has highest bet or more: check (0) is valid,
+            // but any positive amount on "call" is invalid (would be a raise)
+            if (amount != 0) {
+                return false;
+            }
+        }
+    }
+
+    // Raise must be at least min raise (total bet must be at least min_raise),
+    // except a short all-in raise is allowed when the player cannot reach min_raise.
+    if (action == "raise") {
+        // Find current player's current bet
+        int player_current_bet = 0;
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.players[i] == player && i < hand.player_bets.size()) {
+                player_current_bet = hand.player_bets[i];
+                break;
+            }
+        }
+
+        // Find the current maximum bet among all players.
+        int current_max_bet = 0;
+        for (size_t i = 0; i < hand.player_bets.size() && i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.player_bets[i] > current_max_bet) {
+                current_max_bet = hand.player_bets[i];
+            }
+        }
+
+        // A raise must actually increase the bet beyond the current maximum.
+        // A zero or non-increasing amount is not a raise (it would be a check/call).
+        int total_bet_after_raise = player_current_bet + amount;
+        if (total_bet_after_raise <= current_max_bet) {
+            return false;
+        }
+
+        // The total bet after raising must be at least min_raise
+        if (total_bet_after_raise < hand.min_raise) {
+            bool is_all_in_short_raise = (amount == player->stack);
+            if (!is_all_in_short_raise) {
+                return false;
+            }
+        }
+    }
     if (action == "fold") {
         // A fold moves no chips, so its amount must be 0 (mirrors the
         // server-side validateAction check).
@@ -348,11 +431,31 @@ std::vector<Player*> determineWinners(const Hand& hand) {
         }
     }
     
-    HandRank best_rank = evaluations[best_idx].second;
+    // Find the best rank among evaluated players
+    HandRank best_rank = evaluations[0].second;
+    for (size_t i = 1; i < evaluations.size(); ++i) {
+        if (evaluations[i].second > best_rank) {
+            best_rank = evaluations[i].second;
+        }
+    }
+
+    // Among players with the best rank, find the best hand via compare
+    // to correctly identify all co-winners in tie scenarios.
+    // The existing best_idx from the selection loop above is reused.
+    for (size_t i = 1; i < evaluations.size(); ++i) {
+        if (evaluations[i].second == best_rank) {
+            int cmp = HandRanking::compare(all_cards_list[i], all_cards_list[best_idx]);
+            if (cmp > 0) {
+                best_idx = i;
+            }
+        }
+    }
+
+    // Collect all players whose hand compares equal to the best hand
     const auto& best_cards = all_cards_list[best_idx];
     for (size_t i = 0; i < evaluations.size(); ++i) {
         if (evaluations[i].second == best_rank) {
-            if (i == best_idx || HandRanking::compare(all_cards_list[i], best_cards) == 0) {
+            if (HandRanking::compare(all_cards_list[i], best_cards) == 0) {
                 winners.push_back(evaluations[i].first);
             }
         }
