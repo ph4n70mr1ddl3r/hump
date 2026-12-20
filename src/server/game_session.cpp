@@ -353,9 +353,14 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
         }
 
         // Side pot distributions
+        // Build side pots array for explicit side pot information
+        nlohmann::json side_pots_json = nlohmann::json::array();
         int side_pot_index = 1;
         for (const SidePot& side_pot : hand->side_pots) {
-            if (side_pot.amount == 0) continue;
+            if (side_pot.amount == 0) {
+                side_pot_index++;
+                continue;
+            }
             std::vector<Player*> eligible_winners;
             for (Player* winner : win_players) {
                 if (!winner) continue;
@@ -378,21 +383,34 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
             for (Player* recipient : sorted_recipients) {
                 int amount = share + (static_cast<int>(r_idx) < static_cast<int>(rem) ? 1 : 0);
                 if (amount > 0) {
-                    nlohmann::json winner_json = {
-                        {"player_id", recipient->id},
-                        {"amount_won", amount},
-                        {"hand_rank", "unknown"}
-                    };
-                    winners.push_back(winner_json);
                     nlohmann::json dist_json = {
                         {"pot_index", side_pot_index},
                         {"winner_id", recipient->id},
                         {"amount", amount}
                     };
                     pot_distribution.push_back(dist_json);
++
++                    nlohmann::json winner_json = {
++                        {"player_id", recipient->id},
++                        {"amount_won", amount},
++                        {"hand_rank", "unknown"}
++                    };
++                    winners.push_back(winner_json);
                 }
                 r_idx++;
             }
+            // Add side pot description
+            nlohmann::json side_pot_entry;
+            side_pot_entry["pot_index"] = side_pot_index;
+            side_pot_entry["amount"] = side_pot.amount;
+            // Collect seat positions of eligible players for odd-chip distribution
+            std::vector<int> eligible_seats;
+            for (Player* p : side_pot.eligible_players) {
+                if (p) eligible_seats.push_back(p->seat);
+            }
+            std::sort(eligible_seats.begin(), eligible_seats.end());
+            side_pot_entry["eligible_seats"] = eligible_seats;
+            side_pots_json.push_back(side_pot_entry);
             side_pot_index++;
         }
     }

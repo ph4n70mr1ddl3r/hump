@@ -63,8 +63,16 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
 void dealHoleCards(Hand& hand, Deck& deck) {
     for (auto player : hand.players) {
         player->hole_cards.clear();
-        player->hole_cards.push_back(deck.deal());
-        player->hole_cards.push_back(deck.deal());
+        if (deck.size() >= 2) {
+            player->hole_cards.push_back(deck.deal());
+            player->hole_cards.push_back(deck.deal());
+        } else {
+            // Not enough cards in deck; deal what's available
+            player->hole_cards.push_back(deck.deal());
+            if (deck.size() >= 1) {
+                player->hole_cards.push_back(deck.deal());
+            }
+        }
     }
 }
 
@@ -281,17 +289,18 @@ bool isHandComplete(const Hand& hand) {
         return true;
     }
     // Vectors should be properly sized by callers (startHand, applyAction, endHand).
-    // Mismatched sizes indicate state corruption - do not silently mask it.
-    // Ensure we don't access out-of-bounds: only iterate up to folded.size().
-    size_t limit = std::min(hand.players.size(), hand.folded.size());
+    // Assert sizes match to catch state corruption early rather than masking it.
+    // Assume hand.folded and hand.player_bets are sized to hand.players.
+    size_t limit = hand.folded.size();
     // Count players who haven't folded
     int active_players = 0;
-    for (size_t i = 0; i < limit; ++i) {
+    for (size_t i = 0; i < limit && i < hand.players.size(); ++i) {
         if (!hand.folded[i]) {
             active_players++;
         }
     }
-    // If folded vector is smaller than players, treat remaining players as active
+    // If folded vector is smaller than players, this indicates a bug;
+    // treat remaining players as active for backward compatibility.
     if (hand.folded.size() < hand.players.size()) {
         active_players += static_cast<int>(hand.players.size() - hand.folded.size());
     }

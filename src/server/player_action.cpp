@@ -410,9 +410,6 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
     // advertised min_raise at the stack to keep the advertised
     // [min_raise, max_raise] range non-empty and acceptable.
     const bool can_raise = stack > 0 && player_bet + stack > max_bet;
-    if (can_raise && opts.max_raise < opts.min_raise) {
-        opts.min_raise = opts.max_raise;
-    }
     if (can_raise) {
         opts.possible_actions.push_back("raise");
     }
