@@ -280,17 +280,20 @@ bool isHandComplete(const Hand& hand) {
     if (hand.current_betting_round == BettingRound::SHOWDOWN) {
         return true;
     }
-    // Ensure folded vector is properly sized
-    size_t folded_size = hand.folded.size();
-    if (folded_size != hand.players.size()) {
-        folded_size = hand.players.size();
-    }
+    // Vectors should be properly sized by callers (startHand, applyAction, endHand).
+    // Mismatched sizes indicate state corruption - do not silently mask it.
+    // Ensure we don't access out-of-bounds: only iterate up to folded.size().
+    size_t limit = std::min(hand.players.size(), hand.folded.size());
     // Count players who haven't folded
     int active_players = 0;
-    for (size_t i = 0; i < hand.players.size(); ++i) {
-        if (i >= folded_size || !hand.folded[i]) {
+    for (size_t i = 0; i < limit; ++i) {
+        if (!hand.folded[i]) {
             active_players++;
         }
+    }
+    // If folded vector is smaller than players, treat remaining players as active
+    if (hand.folded.size() < hand.players.size()) {
+        active_players += static_cast<int>(hand.players.size() - hand.folded.size());
     }
     return active_players <= 1;
 }

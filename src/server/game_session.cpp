@@ -324,8 +324,9 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
         win_players = poker::determineWinners(*hand);
     }
 
-    // Prepare winners array and pot distribution
+    // Prepare winners array and pot distribution (main pot + side pots)
     if (!win_players.empty() && total_pot > 0) {
+        // Main pot distribution
         int remainder = total_pot % win_players.size();
         int share = (total_pot - remainder) / win_players.size();
         for (size_t i = 0; i < win_players.size(); ++i) {
@@ -342,13 +343,57 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
                 {"hand_rank", "unknown"}
             };
             winners.push_back(winner_json);
-            // Pot distribution entry (single pot for simplicity)
+            // Pot distribution entry for main pot
             nlohmann::json dist_json = {
                 {"pot_index", 0},
                 {"winner_id", winner->id},
                 {"amount", amount}
             };
             pot_distribution.push_back(dist_json);
+        }
+
+        // Side pot distributions
+        int side_pot_index = 1;
+        for (const SidePot& side_pot : hand->side_pots) {
+            if (side_pot.amount == 0) continue;
+            std::vector<Player*> eligible_winners;
+            for (Player* winner : win_players) {
+                if (!winner) continue;
+                if (std::find(side_pot.eligible_players.begin(), side_pot.eligible_players.end(), winner) != side_pot.eligible_players.end()) {
+                    eligible_winners.push_back(winner);
+                }
+            }
+            const std::vector<Player*>& recipients = eligible_winners.empty() ? side_pot.eligible_players : eligible_winners;
+            if (recipients.empty()) {
+                side_pot_index++;
+                continue;
+            }
+            int share = side_pot.amount / static_cast<int>(recipients.size());
+            int rem = side_pot.amount % static_cast<int>(recipients.size());
+            // Distribute odd chips to earliest position (lowest seat number)
+            std::vector<Player*> sorted_recipients = recipients;
+            std::sort(sorted_recipients.begin(), sorted_recipients.end(),
+                [](const Player* a, const Player* b) { return a->seat < b->seat; });
+            size_t r_idx = 0;
+            for (Player* recipient : sorted_recipients) {
+                int amount = share + (static_cast<int>(r_idx) < static_cast<int>(rem) ? 1 : 0);
+                if (amount > 0) {
+                    nlohmann::json winner_json = {
+                        {"player_id", recipient->id},
+                        {"amount_won", amount},
+                        {"hand_rank", "unknown"}
+                    };
+                    winners.push_back(winner_json);
+                    nlohmann::json dist_json = {
+                        {"pot_index", side_pot_index},
+                        {"winner_id", recipient->id},
+                        {"amount", amount}
+                    };
+                    pot_distribution.push_back(dist_json);
+                }
+                r_idx++;
+            }
+            side_pot_index++;
         }
     }
 
