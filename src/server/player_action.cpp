@@ -138,6 +138,15 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                 break;
             }
         }
+        // If folding leaves only one active player, hand is complete
+        int active_players = 0;
+        for (size_t i = 0; i < hand.folded.size(); ++i) {
+            if (!hand.folded[i]) active_players++;
+        }
+        if (active_players <= 1) {
+            hand.current_player_to_act = nullptr;
+            hand.last_advanced_round = BettingRound::SHOWDOWN;
+        }
     } else if (action == "call") {
         player.stack -= amount;
         hand.pot += amount;
@@ -311,8 +320,18 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                 }
             }
         } else {
-            hand.last_advanced_round = BettingRound::SHOWDOWN;
-            hand.current_player_to_act = (hand.current_player_to_act == hand.players[0]) ? hand.players[1] : hand.players[0];
+            // Check if hand is complete (only one active player remains)
+            int active_players = 0;
+            for (size_t i = 0; i < hand.folded.size(); ++i) {
+                if (!hand.folded[i]) active_players++;
+            }
+            if (active_players <= 1) {
+                hand.last_advanced_round = BettingRound::SHOWDOWN;
+                hand.current_player_to_act = nullptr;
+            } else {
+                hand.last_advanced_round = BettingRound::SHOWDOWN;
+                hand.current_player_to_act = (hand.current_player_to_act == hand.players[0]) ? hand.players[1] : hand.players[0];
+            }
         }
     }
 
