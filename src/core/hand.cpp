@@ -96,74 +96,11 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         }
     }
 
-    // Simplified validation ensures consistent action validation
-    // regardless of which code path is taken. This mirrors the
-    // server-side validateAction logic.
-    if (action != "fold" && action != "call" && action != "raise") {
+    // Use player_action::validateAction as the single source of truth for
+    // action validation, ensuring consistent behavior regardless of which
+    // code path is taken. If validation passes, proceed with action application.
+    if (!player_action::validateAction(hand, *player, action, amount)) {
         return false;
-    }
-    if (amount < 0) {
-        return false;
-    }
-
-    // Fold action must have amount of 0
-    if (action == "fold" && amount != 0) {
-        return false;
-    }
-
-    // Validate player stack invariants
-    if (player->stack < 0) {
-        return false;
-    }
-
-    // Check player has enough stack for call/raise
-    if (action == "call" || action == "raise") {
-        if (amount > player->stack) {
-            return false;
-        }
-    }
-
-    // Validate call amount is correct (must match difference to highest bet)
-    if (action == "call") {
-        // Find the highest bet among all players (excluding current player)
-        int max_bet = 0;
-        for (size_t i = 0; i < hand.players.size() && i < hand.player_bets.size(); ++i) {
-            if (hand.players[i] && hand.player_bets[i] > max_bet) {
-                max_bet = hand.player_bets[i];
-            }
-        }
-        
-        // Get current player's current bet
-        int player_current_bet = 0;
-        for (size_t i = 0; i < hand.players.size(); ++i) {
-            if (hand.players[i] && hand.players[i] == player && i < hand.player_bets.size()) {
-                player_current_bet = hand.player_bets[i];
-                break;
-            }
-        }
-        
-        int required_call = max_bet - player_current_bet;
-        
-        // Allow exact call amount when facing a bet, or check (0) when player
-        // already has the highest bet (required_call <= 0).
-        // Bug fix: previously required required_call == 0 to allow check,
-        // but player should be able to check when they've already contributed
-        // more than opponents.
-        if (required_call > 0) {
-            // Player is facing a bet: must call the exact amount, or call all-in for less.
-            if (amount != required_call) {
-                bool is_all_in_short_call = (amount == player->stack && player->stack < required_call);
-                if (!is_all_in_short_call) {
-                    return false;
-                }
-            }
-        } else {
-            // Player already has highest bet or more: check (0) is valid,
-            // but any positive amount on "call" is invalid (would be a raise)
-            if (amount != 0) {
-                return false;
-            }
-        }
     }
 
     // Raise must be at least min raise (total bet must be at least min_raise),
@@ -372,8 +309,8 @@ bool isHandComplete(const Hand& hand) {
         return true;
     }
     // Vectors should be properly sized by callers (startHand, applyAction, endHand).
-    // Assert sizes match to catch state corruption early rather than masking it.
     // Assume hand.folded and hand.player_bets are sized to hand.players.
+    // If sizes mismatch, this indicates a bug in the caller.
     size_t limit = hand.folded.size();
     // Count players who haven't folded
     int active_players = 0;
@@ -382,11 +319,8 @@ bool isHandComplete(const Hand& hand) {
             active_players++;
         }
     }
-    // If folded vector is smaller than players, this indicates a bug;
-    // treat remaining players as active for backward compatibility.
-    if (hand.folded.size() < hand.players.size()) {
-        active_players += static_cast<int>(hand.players.size() - hand.folded.size());
-    }
+    // Removed defensive backward-compatibility resize that masked state corruption.
+    // Vectors must be properly sized before calling this function.
     return active_players <= 1;
 }
 
@@ -419,19 +353,7 @@ std::vector<Player*> determineWinners(const Hand& hand) {
         all_cards_list.push_back(std::move(all_cards));
     }
 
-    size_t best_idx = 0;
-    for (size_t i = 1; i < evaluations.size(); ++i) {
-        if (evaluations[i].second > evaluations[best_idx].second) {
-            best_idx = i;
-        } else if (evaluations[i].second == evaluations[best_idx].second) {
-            int cmp = HandRanking::compare(all_cards_list[i], all_cards_list[best_idx]);
-            if (cmp > 0) {
-                best_idx = i;
-            }
-        }
-    }
-    
-    // Find the best rank among evaluated players
+    // Find the best rank among all evaluated players
     HandRank best_rank = evaluations[0].second;
     for (size_t i = 1; i < evaluations.size(); ++i) {
         if (evaluations[i].second > best_rank) {
@@ -439,20 +361,19 @@ std::vector<Player*> determineWinners(const Hand& hand) {
         }
     }
 
-    // Among players with the best rank, find the best hand via compare
-    // to correctly identify all co-winners in tie scenarios.
-    // The existing best_idx from the selection loop above is reused.
-    for (size_t i = 1; i < evaluations.size(); ++i) {
+    // Collect all indices of players with the best rank
+    std::vector<size_t> best_rank_indices;
+    for (size_t i = 0; i < evaluations.size(); ++i) {
         if (evaluations[i].second == best_rank) {
-            int cmp = HandRanking::compare(all_cards_list[i], all_cards_list[best_idx]);
-            if (cmp > 0) {
-                best_idx = i;
-            }
+            best_rank_indices.push_back(i);
         }
     }
 
+    // Use the first best-rank player's cards as reference for comparison
+    size_t reference_idx = best_rank_indices[0];
+
     // Collect all players whose hand compares equal to the best hand
-    const auto& best_cards = all_cards_list[best_idx];
+    const auto& best_cards = all_cards_list[reference_idx];
     for (size_t i = 0; i < evaluations.size(); ++i) {
         if (evaluations[i].second == best_rank) {
             if (HandRanking::compare(all_cards_list[i], best_cards) == 0) {

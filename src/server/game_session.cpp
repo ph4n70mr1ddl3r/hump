@@ -428,6 +428,7 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
         {"hand_id", hand->id},
         {"winners", winners},
         {"pot_distribution", pot_distribution},
+        {"side_pots", side_pots_json},
         {"updated_stacks", updated_stacks}
     };
 

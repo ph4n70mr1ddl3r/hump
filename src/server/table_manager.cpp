@@ -196,8 +196,8 @@ void TableManager::endHand() {
     table_.current_hand = nullptr;
     table_.state = TableState::WAITING_FOR_PLAYERS;
     table_.community_cards.clear();
-    // Rotate dealer button
-    table_.dealer_button_position = (table_.dealer_button_position + 1) % (common::constants::SEAT_2 + 1);
+    // Rotate dealer button (2 seats: SEAT_1 and SEAT_2)
+    table_.dealer_button_position = (table_.dealer_button_position + 1) % 2;
 }
 
 bool TableManager::processPlayerAction(const std::string& player_id, const std::string& action, int amount) {
