@@ -411,10 +411,13 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
     // [min_raise, max_raise] range non-empty and acceptable.
     const bool can_raise = stack > 0 && player_bet + stack > max_bet;
     if (can_raise) {
-        // Cap min_raise at stack if it would exceed max_raise, to keep the
-        // advertised [min_raise, max_raise] range non-empty and valid.
-        // Without this, short-stacked players would have min_raise > max_raise,
-        // making the advertised range degenerate (no valid raise amount).
+        // When the player's stack is too small to reach hand.min_raise
+        // (opts.min_raise > opts.max_raise), the only legal raise is a
+        // short all-in for the whole stack (amount == stack), which
+        // validateAction accepts. Cap min_raise at max_raise so the
+        // advertised [min_raise, max_raise] range contains at least the
+        // single valid value (max_raise). For a player with enough stack,
+        // min_raise <= max_raise and the full advertised range is kept.
         if (opts.min_raise > opts.max_raise) {
             opts.min_raise = opts.max_raise;
         }
