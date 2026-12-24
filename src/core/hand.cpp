@@ -319,8 +319,11 @@ bool isHandComplete(const Hand& hand) {
             active_players++;
         }
     }
-    // Removed defensive backward-compatibility resize that masked state corruption.
-    // Vectors must be properly sized before calling this function.
+    // If folded vector is smaller than players, remaining players indicate a bug;
+    // treat them as active for backward compatibility.
+    if (hand.folded.size() < hand.players.size()) {
+        active_players += static_cast<int>(hand.players.size() - hand.folded.size());
+    }
     return active_players <= 1;
 }
 

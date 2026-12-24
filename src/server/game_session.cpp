@@ -389,13 +389,13 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
                         {"amount", amount}
                     };
                     pot_distribution.push_back(dist_json);
-+
-+                    nlohmann::json winner_json = {
-+                        {"player_id", recipient->id},
-+                        {"amount_won", amount},
-+                        {"hand_rank", "unknown"}
-+                    };
-+                    winners.push_back(winner_json);
+
+                    nlohmann::json winner_json = {
+                        {"player_id", recipient->id},
+                        {"amount_won", amount},
+                        {"hand_rank", "unknown"}
+                    };
+                    winners.push_back(winner_json);
                 }
                 r_idx++;
             }

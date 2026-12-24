@@ -15,6 +15,7 @@ constexpr int PONG_TIMEOUT_MS = 10000;
 constexpr int DEFAULT_DEALER_POSITION = 0;
 constexpr int SEAT_1 = 0;
 constexpr int SEAT_2 = 1;
+constexpr int NUM_SEATS = SEAT_2 + 1; // Number of seats at the table
 
 constexpr int MAX_STACK = 10000;
 constexpr int MAX_BET = 10000;
