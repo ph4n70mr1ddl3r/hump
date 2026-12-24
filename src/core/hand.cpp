@@ -4,7 +4,6 @@
 #include "pot.hpp"
 #include "../common/constants.hpp"
 #include "../common/uuid.hpp"
-#include "../server/player_action.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <cstdlib>
@@ -96,12 +95,14 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         }
     }
 
-    // Use player_action::validateAction as the single source of truth for
-    // action validation, ensuring consistent behavior regardless of which
-    // code path is taken. If validation passes, proceed with action application.
-    if (!player_action::validateAction(hand, *player, action, amount)) {
-        return false;
-    }
+    // Note: validation is intentionally self-contained here (not delegated
+    // to player_action::validateAction) because core must not depend on the
+    // server module: tests link core alone, and server depends on core.
+    // The checks below mirror player_action::validateAction's rules for
+    // call/raise/fold amounts so both paths stay consistent; keep them in
+    // sync when changing validation rules. The server additionally enforces
+    // connection status, sitting-out state, and turn order (current player
+    // to act), which only make sense in the session-managed server flow.
 
     // Raise must be at least min raise (total bet must be at least min_raise),
     // except a short all-in raise is allowed when the player cannot reach min_raise.
