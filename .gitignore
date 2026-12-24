@@ -82,10 +82,30 @@ yarn.lock
 pnpm-lock.yaml
 
 # Project specific (C++ poker server)
-server/poker_server
-client/poker_bot
-tests/*_test
+src/client/poker_bot
+src/server/poker_server
+tests/**/*_test
+tests/**/test_*
 *.test
+
+# CMake test discovery & agent tooling
+cmake_test_discovery_*.json
+.commandcode/
+
+# Build directories not covered above
+_deps/
+build_test/
+Testing/
+src/client/CMakeFiles/
+src/server/CMakeFiles/
+src/common/CMakeFiles/
+tests/CMakeFiles/
+tests/unit/**/CMakeFiles/
+tests/contract/CMakeFiles/
+tests/integration/CMakeFiles/
+
+# GCC precompiled headers
+*.gch
 
 # Temporary files
 tmp/
