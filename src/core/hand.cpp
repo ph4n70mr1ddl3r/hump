@@ -308,21 +308,15 @@ bool isHandComplete(const Hand& hand) {
     if (hand.current_betting_round == BettingRound::SHOWDOWN) {
         return true;
     }
-    // Vectors should be properly sized by callers (startHand, applyAction, endHand).
-    // Assume hand.folded and hand.player_bets are sized to hand.players.
-    // If sizes mismatch, this indicates a bug in the caller.
-    size_t limit = hand.folded.size();
-    // Count players who haven't folded
+    // Count players who haven't folded. If the folded vector is shorter
+    // than players (callers that haven't resized it), treat the
+    // missing entries as active to stay backward compatible.
     int active_players = 0;
-    for (size_t i = 0; i < limit && i < hand.players.size(); ++i) {
-        if (!hand.folded[i]) {
+    for (size_t i = 0; i < hand.players.size(); ++i) {
+        bool folded = (i < hand.folded.size()) && hand.folded[i];
+        if (!folded) {
             active_players++;
         }
-    }
-    // If folded vector is smaller than players, remaining players indicate a bug;
-    // treat them as active for backward compatibility.
-    if (hand.folded.size() < hand.players.size()) {
-        active_players += static_cast<int>(hand.players.size() - hand.folded.size());
     }
     return active_players <= 1;
 }
@@ -337,6 +331,12 @@ std::vector<Player*> determineWinners(const Hand& hand) {
         if (i >= hand.folded.size() || !hand.folded[i]) {
             active_players.push_back(hand.players[i]);
         }
+    }
+
+    // If no active player remains (everyone folded), there is no winner;
+    // guard against indexing into the empty evaluations vector below.
+    if (active_players.empty()) {
+        return winners;
     }
 
     // If only one active player, they win
