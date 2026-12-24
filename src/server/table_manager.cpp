@@ -89,8 +89,8 @@ bool TableManager::startHand() {
     hand.side_pots.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
     // Determine dealer position (use table_.dealer_button_position)
-    // For now, set current player to act as the small blind (seat after dealer)
-    hand.current_player_to_act = (table_.dealer_button_position == 0) ? table_.seat_2 : table_.seat_1;
+    // For now, set current player to act as the small blind (acts first preflop)
+    hand.current_player_to_act = (table_.dealer_button_position == 0) ? table_.seat_1 : table_.seat_2;
     // Minimum raise-to preflop is one big blind above the posted big blind.
     hand.min_raise = common::constants::BIG_BLIND * 2;
     hand.history.clear();
@@ -111,13 +111,14 @@ bool TableManager::startHand() {
     int small_blind_amount = common::constants::SMALL_BLIND;
     int big_blind_amount = common::constants::BIG_BLIND;
 
-    // Determine small blind and big blind player indices based on dealer position
-    // Dealer button position 0: seat_1 is dealer, seat_2 is small blind, seat_1 (actually seat_0) is big blind
-    // But we only have 2 seats (0 and 1), so:
-    // dealer=0: small blind is seat_1 (index 1), big blind is seat_0 (index 0)
-    // dealer=1: small blind is seat_0 (index 0), big blind is seat_1 (index 1)
-    size_t small_blind_idx = (table_.dealer_button_position == 0) ? 1 : 0;
-    size_t big_blind_idx = (table_.dealer_button_position == 0) ? 0 : 1;
+    // Determine small blind and big blind player indices based on dealer position.
+    // Heads-up NLHE: the dealer button posts the small blind (acts first
+    // preflop); the other player posts the big blind (acts first postflop).
+    // seat_1 is the button when dealer_button_position == 0 (per data model).
+    // dealer=0: small blind is seat_0 (index 0), big blind is seat_1 (index 1)
+    // dealer=1: small blind is seat_1 (index 1), big blind is seat_0 (index 0)
+    size_t small_blind_idx = (table_.dealer_button_position == 0) ? 0 : 1;
+    size_t big_blind_idx = (table_.dealer_button_position == 0) ? 1 : 0;
 
     // Post small blind
     if (small_blind_idx < stored_hand->players.size() && stored_hand->players[small_blind_idx]) {

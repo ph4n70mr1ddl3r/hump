@@ -310,7 +310,8 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                     // when the hand is created.
                     size_t big_blind_idx = 1;
                     if (hand.table) {
-                        big_blind_idx = (hand.table->dealer_button_position == 0) ? 0 : 1;
+                        // After blind index swap: dealer=0 → BB at players[1]; dealer=1 → BB at players[0]
+                        big_blind_idx = (hand.table->dealer_button_position == 0) ? 1 : 0;
                     }
                     if (big_blind_idx < hand.players.size()) {
                         hand.current_player_to_act = hand.players[big_blind_idx];
@@ -332,6 +333,50 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                 hand.last_advanced_round = BettingRound::SHOWDOWN;
                 hand.current_player_to_act = (hand.current_player_to_act == hand.players[0]) ? hand.players[1] : hand.players[0];
             }
+        }
+    }
+
+    // If every active (non-folded) player is all-in, no one can respond to a
+    // bet: an all-in player must not be prompted to act (their only offered
+    // action would be "fold", which would incorrectly forfeit a hand they are
+    // entitled to see to showdown). Run out the board: advance through the
+    // remaining betting rounds, dealing community cards, until showdown.
+    if (hand.current_betting_round != BettingRound::SHOWDOWN) {
+        bool all_all_in = true;
+        int active_players = 0;
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (i < hand.folded.size() && hand.folded[i]) continue;
+            if (!hand.players[i]) continue;
+            ++active_players;
+            if (hand.players[i]->stack > 0) {
+                all_all_in = false;
+                break;
+            }
+        }
+        if (all_all_in && active_players >= 2) {
+            while (hand.current_betting_round != BettingRound::SHOWDOWN) {
+                const bool advanced = hand.advanceRound();
+                if (!advanced) break;
+                switch (hand.current_betting_round) {
+                    case BettingRound::FLOP:
+                        for (int i = 0; i < 3; ++i) {
+                            if (!hand.deck.empty()) {
+                                hand.community_cards.push_back(hand.deck.deal());
+                            }
+                        }
+                        break;
+                    case BettingRound::TURN:
+                    case BettingRound::RIVER:
+                        if (!hand.deck.empty()) {
+                            hand.community_cards.push_back(hand.deck.deal());
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+            hand.last_advanced_round = BettingRound::SHOWDOWN;
+            hand.current_player_to_act = nullptr;
         }
     }
 

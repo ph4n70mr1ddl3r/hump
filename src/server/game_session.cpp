@@ -480,31 +480,44 @@ void GameSession::broadcastCommunityCardsDealt()
         common::log::log(common::log::Level::ERROR, "broadcastCommunityCardsDealt: no current hand");
         return;
     }
-
+ 
     nlohmann::json cards_json = nlohmann::json::array();
     for (const Card& card : hand->community_cards) {
         cards_json.push_back(card.toString());
     }
-
+ 
+    // Determine round name: prefer the round we just advanced from
+    // (last_advanced_round), falling back to current_betting_round.
     std::string round_name;
-    switch (hand->current_betting_round) {
+    switch (hand->last_advanced_round) {
+        case BettingRound::PREFLOP: round_name = "preflop"; break;
         case BettingRound::FLOP: round_name = "flop"; break;
         case BettingRound::TURN: round_name = "turn"; break;
         case BettingRound::RIVER: round_name = "river"; break;
-        default: round_name = "unknown"; break;
+        default:;
     }
-
+    if (round_name.empty()) {
+        // Fall back to current betting round for cases where last_advanced_round
+        // is SHOWDOWN or another value not explicitly mapped above.
+        switch (hand->current_betting_round) {
+            case BettingRound::FLOP: round_name = "flop"; break;
+            case BettingRound::TURN: round_name = "turn"; break;
+            case BettingRound::RIVER: round_name = "river"; break;
+            default: round_name = "unknown"; break;
+        }
+    }
+ 
     nlohmann::json payload = {
         {"hand_id", hand->id},
         {"community_cards", cards_json},
         {"round", round_name}
     };
-
+ 
     nlohmann::json message = {
         {"type", "community_cards_dealt"},
         {"payload", payload}
     };
-
+ 
     broadcastJson(message);
 }
 
