@@ -311,6 +311,7 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
     nlohmann::json winners = nlohmann::json::array();
     nlohmann::json pot_distribution = nlohmann::json::array();
     nlohmann::json updated_stacks = nlohmann::json::object();
+    nlohmann::json side_pots_json = nlohmann::json::array();
 
     // Compute total pot (main + side pots)
     int total_pot = hand->pot;
@@ -326,9 +327,12 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
 
     // Prepare winners array and pot distribution (main pot + side pots)
     if (!win_players.empty() && total_pot > 0) {
-        // Main pot distribution
-        int remainder = total_pot % win_players.size();
-        int share = (total_pot - remainder) / win_players.size();
+        // Main pot distribution uses hand->pot (the main pot only);
+        // side pots are distributed separately below, so using
+        // total_pot here would double count the side pot chips.
+        int main_pot = hand->pot;
+        int remainder = main_pot % win_players.size();
+        int share = (main_pot - remainder) / win_players.size();
         for (size_t i = 0; i < win_players.size(); ++i) {
             Player* winner = win_players[i];
             if (!winner) {
@@ -354,7 +358,6 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
 
         // Side pot distributions
         // Build side pots array for explicit side pot information
-        nlohmann::json side_pots_json = nlohmann::json::array();
         int side_pot_index = 1;
         for (const SidePot& side_pot : hand->side_pots) {
             if (side_pot.amount == 0) {
@@ -814,12 +817,12 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
         sendActionRequest(hand_after->current_player_to_act->id);
     }
 
-    // Check if hand is complete
+    // Check if hand is complete and distribute pot before broadcasting
     if (hand_after && poker::isHandComplete(*hand_after)) {
         common::log::log(common::log::Level::INFO, "Hand completed: " + hand_after->id);
-        // Distribute pot and update stacks before broadcasting so clients
-        // receive final (post-distribution) stacks.
+        // Compute side pots on hand copy so they are available for broadcast
         Hand hand_copy = *hand_after;
+        poker::calculateSidePots(hand_copy);
         table_manager_.endHand();
         broadcastHandCompleted(&hand_copy);
     }
