@@ -1,6 +1,7 @@
 #include "game_session.hpp"
 #include "player_action.hpp"
 #include "../common/json_serialization.hpp"
+#include "../core/hand_ranking.hpp"
 #include "../common/uuid.hpp"
 #include "../common/constants.hpp"
 #include "../common/logging.hpp"
@@ -324,6 +325,10 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
     if (win_players.empty()) {
         win_players = poker::determineWinners(*hand);
     }
+    // Sort winners by seat (ascending = button order) for consistent odd-chip
+    // distribution matching pot.cpp distributePot.
+    std::sort(win_players.begin(), win_players.end(),
+        [](const Player* a, const Player* b) { return a->seat < b->seat; });
 
     // Prepare winners array and pot distribution (main pot + side pots)
     if (!win_players.empty() && total_pot > 0) {
@@ -333,6 +338,17 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
         int main_pot = hand->pot;
         int remainder = main_pot % win_players.size();
         int share = (main_pot - remainder) / win_players.size();
+        // Compute each winner's hand rank from hole cards + community cards
+        // (guard against evaluate throwing when fewer than 5 cards, e.g. fold-to-win).
+        auto winner_hand_rank = [&](Player* winner) -> std::string {
+            std::vector<Card> all_cards = winner->hole_cards;
+            all_cards.insert(all_cards.end(), hand->community_cards.begin(), hand->community_cards.end());
+            if (all_cards.size() < 5) {
+                return "unknown";
+            }
+            HandRank rank = HandRanking::evaluate(all_cards);
+            return HandRanking::rankToString(rank);
+        };
         for (size_t i = 0; i < win_players.size(); ++i) {
             Player* winner = win_players[i];
             if (!winner) {
@@ -344,7 +360,7 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
             nlohmann::json winner_json = {
                 {"player_id", winner->id},
                 {"amount_won", amount},
-                {"hand_rank", "unknown"}
+                {"hand_rank", winner_hand_rank(winner)}
             };
             winners.push_back(winner_json);
             // Pot distribution entry for main pot
@@ -396,7 +412,7 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
                     nlohmann::json winner_json = {
                         {"player_id", recipient->id},
                         {"amount_won", amount},
-                        {"hand_rank", "unknown"}
+                        {"hand_rank", winner_hand_rank(recipient)}
                     };
                     winners.push_back(winner_json);
                 }
@@ -480,37 +496,36 @@ void GameSession::broadcastCommunityCardsDealt()
         common::log::log(common::log::Level::ERROR, "broadcastCommunityCardsDealt: no current hand");
         return;
     }
- 
+
     nlohmann::json cards_json = nlohmann::json::array();
     for (const Card& card : hand->community_cards) {
         cards_json.push_back(card.toString());
     }
- 
-    // Determine round name: prefer the round we just advanced from
-    // (last_advanced_round), falling back to current_betting_round.
+
+    // Determine round name from the current betting round (the round whose
+    // cards were just dealt), not last_advanced_round (the round being left).
+    // Preflop advances to the flop, so when the flop cards are dealt the
+    // current round is FLOP and the name must be "flop" per the contract.
     std::string round_name;
-    switch (hand->last_advanced_round) {
-        case BettingRound::PREFLOP: round_name = "preflop"; break;
+    switch (hand->current_betting_round) {
         case BettingRound::FLOP: round_name = "flop"; break;
         case BettingRound::TURN: round_name = "turn"; break;
         case BettingRound::RIVER: round_name = "river"; break;
-        default:;
+        default: round_name = "unknown"; break;
     }
-    if (round_name.empty()) {
-        // Fall back to current betting round for cases where last_advanced_round
-        // is SHOWDOWN or another value not explicitly mapped above.
-        switch (hand->current_betting_round) {
-            case BettingRound::FLOP: round_name = "flop"; break;
-            case BettingRound::TURN: round_name = "turn"; break;
-            case BettingRound::RIVER: round_name = "river"; break;
-            default: round_name = "unknown"; break;
-        }
+
+    // Determine next player to act
+    std::string next_player_id = "";
+    if (hand->current_player_to_act) {
+        next_player_id = hand->current_player_to_act->id;
     }
- 
+
     nlohmann::json payload = {
         {"hand_id", hand->id},
-        {"community_cards", cards_json},
-        {"round", round_name}
+        {"round", round_name},
+        {"cards", cards_json},
+        {"pot", hand->pot},
+        {"next_player_to_act", next_player_id}
     };
  
     nlohmann::json message = {
@@ -749,6 +764,12 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
         {
             common::log::log(common::log::Level::INFO, "Hand started with both players");
             broadcastHandStarted();
+            // Per contract, send an initial action_request to the first player
+            // to act immediately after the hand starts (and broadcastHandStarted).
+            const Hand* started_hand = table_manager_.getCurrentHand();
+            if (started_hand && started_hand->current_player_to_act) {
+                sendActionRequest(started_hand->current_player_to_act->id);
+            }
         }
     }
 }
@@ -819,8 +840,17 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
     // Get current hand again after processing action
     const Hand* hand_after = table_manager_.getCurrentHand();
 
-    // Check if betting round advanced and broadcast community cards dealt
-    if (hand_after && hand_after->last_advanced_round != BettingRound::SHOWDOWN) {
+    // Check if betting round advanced and broadcast community cards dealt.
+    // Only broadcast when the previous round had cards just dealt, i.e.,
+    // last_advanced_round ∈ {PREFLOP, FLOP, TURN}. Broadcasting on river→showdown
+    // (no cards dealt) or showdown would mislabel/misbroadcast.
+    bool cards_dealt = false;
+    if (hand_after && hand_after->last_advanced_round == BettingRound::PREFLOP ||
+       hand_after->last_advanced_round == BettingRound::FLOP ||
+       hand_after->last_advanced_round == BettingRound::TURN) {
+        cards_dealt = true;
+    }
+    if (hand_after && cards_dealt) {
         broadcastCommunityCardsDealt();
     }
 

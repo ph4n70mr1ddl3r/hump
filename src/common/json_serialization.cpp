@@ -24,16 +24,16 @@ void from_json(const nlohmann::json& j, HandRank& rank) {
     }
     std::string str = j.get<std::string>();
     // Simple mapping - could use a map
-    if (str == "HIGH_CARD") rank = HandRank::HIGH_CARD;
-    else if (str == "ONE_PAIR") rank = HandRank::ONE_PAIR;
-    else if (str == "TWO_PAIR") rank = HandRank::TWO_PAIR;
-    else if (str == "THREE_OF_A_KIND") rank = HandRank::THREE_OF_A_KIND;
-    else if (str == "STRAIGHT") rank = HandRank::STRAIGHT;
-    else if (str == "FLUSH") rank = HandRank::FLUSH;
-    else if (str == "FULL_HOUSE") rank = HandRank::FULL_HOUSE;
-    else if (str == "FOUR_OF_A_KIND") rank = HandRank::FOUR_OF_A_KIND;
-    else if (str == "STRAIGHT_FLUSH") rank = HandRank::STRAIGHT_FLUSH;
-    else if (str == "ROYAL_FLUSH") rank = HandRank::ROYAL_FLUSH;
+    if (str == "high_card") rank = HandRank::HIGH_CARD;
+    else if (str == "one_pair") rank = HandRank::ONE_PAIR;
+    else if (str == "two_pair") rank = HandRank::TWO_PAIR;
+    else if (str == "three_of_a_kind") rank = HandRank::THREE_OF_A_KIND;
+    else if (str == "straight") rank = HandRank::STRAIGHT;
+    else if (str == "flush") rank = HandRank::FLUSH;
+    else if (str == "full_house") rank = HandRank::FULL_HOUSE;
+    else if (str == "four_of_a_kind") rank = HandRank::FOUR_OF_A_KIND;
+    else if (str == "straight_flush") rank = HandRank::STRAIGHT_FLUSH;
+    else if (str == "royal_flush") rank = HandRank::ROYAL_FLUSH;
     else throw std::invalid_argument("Invalid HandRank string");
 }
 

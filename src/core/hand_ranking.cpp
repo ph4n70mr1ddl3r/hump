@@ -334,17 +334,17 @@ HandRank HandRanking::evaluate(const std::vector<Card>& cards) {
 
 std::string HandRanking::rankToString(HandRank rank) noexcept {
     switch (rank) {
-        case HandRank::HIGH_CARD: return "HIGH_CARD";
-        case HandRank::ONE_PAIR: return "ONE_PAIR";
-        case HandRank::TWO_PAIR: return "TWO_PAIR";
-        case HandRank::THREE_OF_A_KIND: return "THREE_OF_A_KIND";
-        case HandRank::STRAIGHT: return "STRAIGHT";
-        case HandRank::FLUSH: return "FLUSH";
-        case HandRank::FULL_HOUSE: return "FULL_HOUSE";
-        case HandRank::FOUR_OF_A_KIND: return "FOUR_OF_A_KIND";
-        case HandRank::STRAIGHT_FLUSH: return "STRAIGHT_FLUSH";
-        case HandRank::ROYAL_FLUSH: return "ROYAL_FLUSH";
-        default: return "UNKNOWN";
+        case HandRank::HIGH_CARD: return "high_card";
+        case HandRank::ONE_PAIR: return "one_pair";
+        case HandRank::TWO_PAIR: return "two_pair";
+        case HandRank::THREE_OF_A_KIND: return "three_of_a_kind";
+        case HandRank::STRAIGHT: return "straight";
+        case HandRank::FLUSH: return "flush";
+        case HandRank::FULL_HOUSE: return "full_house";
+        case HandRank::FOUR_OF_A_KIND: return "four_of_a_kind";
+        case HandRank::STRAIGHT_FLUSH: return "straight_flush";
+        case HandRank::ROYAL_FLUSH: return "royal_flush";
+        default: return "unknown";
     }
 }
 

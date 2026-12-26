@@ -12,7 +12,7 @@ TEST(JsonSerializationTest, CardSerialization) {
 
 TEST(JsonSerializationTest, HandRankSerialization) {
     nlohmann::json j = HandRank::STRAIGHT_FLUSH;
-    EXPECT_EQ(j, "STRAIGHT_FLUSH");
+    EXPECT_EQ(j, "straight_flush");
     
     HandRank rank = j.get<HandRank>();
     EXPECT_EQ(rank, HandRank::STRAIGHT_FLUSH);
