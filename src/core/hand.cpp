@@ -33,8 +33,23 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     hand.winners.clear();
     hand.completed_at = 0;
 
-    // Deal hole cards (blind posting is handled by table_manager.cpp::startHand()
-    // in the server flow to avoid duplicate logic).
+    // Post blinds: each player posts min(stack, blind amount). A player whose
+    // stack covers the blind fully posts only the blind; otherwise posts all
+    // remaining chips (an all-in blind). Updates pot, player_bets, and stacks.
+    int sb_amount = std::min(small_blind->stack, common::constants::SMALL_BLIND);
+    if (sb_amount > 0) {
+        small_blind->stack -= sb_amount;
+        hand.pot += sb_amount;
+        hand.player_bets[0] += sb_amount;
+    }
+    int bb_amount = std::min(big_blind->stack, common::constants::BIG_BLIND);
+    if (bb_amount > 0) {
+        big_blind->stack -= bb_amount;
+        hand.pot += bb_amount;
+        hand.player_bets[1] += bb_amount;
+    }
+
+    // Deal hole cards.
     dealHoleCards(hand, hand.deck);
 }
 
