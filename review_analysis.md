@@ -146,6 +146,9 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 ### Finding 5: `hand.rankToString` uppercase vs lowercase
 - Produced uppercase ("TWO_PAIR"). Spec example shows lowercase ("two_pair"). Changed `HandRanking::rankToString` to return lowercase strings; also guarded evaluation with `<5 cards` (returns "unknown") to avoid throwing on fold-to-win hands.
 
+### Finding 9 (follow-up): `determineWinners` unguarded evaluation
+- `poker::determineWinners` (src/core/hand.cpp) called `HandRanking::evaluate` and `HandRanking::compare` without the <5-card guard required by Finding 5. A hand that reaches showdown with fewer than 5 total cards (premature round advancement) would throw `std::invalid_argument` and crash the server. Added guards: hands with <5 cards default to `HandRank::HIGH_CARD` and are treated as equal during tie-breaking, so the hand resolves without throwing. Existing unit tests (all use 5+ cards) are unaffected.
+
 ### Finding 6: `resetHand.min_raise`
 - `resetHand` set `min_raise = BIG_BLIND` while `startHand` sets `BIG_BLIND * 2`. Aligned `resetHand` to `common::constants::BIG_BLIND * 2`.
 

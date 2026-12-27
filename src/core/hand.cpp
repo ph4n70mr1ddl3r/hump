@@ -362,12 +362,19 @@ std::vector<Player*> determineWinners(const Hand& hand) {
     }
 
     // Evaluate each active player's hand (hole cards + community cards)
+    // Guard against <5 cards (e.g. hand ending prematurely before river) to
+    // avoid throwing std::invalid_argument, per review Finding 5.
     std::vector<std::pair<Player*, HandRank>> evaluations;
     std::vector<std::vector<Card>> all_cards_list;
     for (auto player : active_players) {
         std::vector<Card> all_cards = player->hole_cards;
         all_cards.insert(all_cards.end(), hand.community_cards.begin(), hand.community_cards.end());
-        HandRank rank = HandRanking::evaluate(all_cards);
+        HandRank rank;
+        if (all_cards.size() < 5) {
+            rank = HandRank::HIGH_CARD; // treat as high card when insufficient cards
+        } else {
+            rank = HandRanking::evaluate(all_cards);
+        }
         evaluations.emplace_back(player, rank);
         all_cards_list.push_back(std::move(all_cards));
     }
@@ -395,7 +402,14 @@ std::vector<Player*> determineWinners(const Hand& hand) {
     const auto& best_cards = all_cards_list[reference_idx];
     for (size_t i = 0; i < evaluations.size(); ++i) {
         if (evaluations[i].second == best_rank) {
-            if (HandRanking::compare(all_cards_list[i], best_cards) == 0) {
+            bool hands_equal = false;
+            if (all_cards_list[i].size() < 5 || best_cards.size() < 5) {
+                // Not enough cards for comparison; treat as equal
+                hands_equal = true;
+            } else {
+                hands_equal = (HandRanking::compare(all_cards_list[i], best_cards) == 0);
+            }
+            if (hands_equal) {
                 winners.push_back(evaluations[i].first);
             }
         }
