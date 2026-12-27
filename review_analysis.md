@@ -13,7 +13,7 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 - `computeActionOptions` advertises `[min_raise, max_raise]` ranges that `validateAction` must accept and `random_strategy::chooseAction` uses for amount selection. The mapping is correct: `min_raise_additional = hand.min_raise - player_bet`, `max_raise_additional = stack`. ✅ **Consistent**.
 
 ### Blind-posting flow
-- `table_manager.cpp::startHand()` posts blinds and sets up hand state. `poker::startHand()` (in hand.cpp) resets hand state but intentionally defers blind posting to the table manager to avoid duplication. Both exist but are used in separate flows (core tests vs server). No duplicate execution. ✅ **Consistent**.
+- `table_manager.cpp::startHand()` posts blinds and sets up hand state. `poker::startHand()` (in hand.cpp) was updated by commit `b4b76ff` to also post blinds, so both paths now consistently post blinds — no longer duplicated at runtime; they serve different purposes (core startHand resets hand state + posts blinds; table_manager.startHand creates Hand object directly and posts blinds). Both exist but are used in separate flows (core tests vs server). No duplicate execution. ✅ **Consistent**.
 
 ### Round advancement logic
 - Server round advancement occurs in `player_action::applyAction` (lines 236-336) after each bet, handling transition preflop→flop→turn→river→showdown. Core `poker::applyAction` does NOT advance rounds (only toggles current player). Server path uses server-specific logic; core path is for standalone tests. ✅ **Consistent** (separate concerns).
@@ -104,9 +104,6 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 - No dynamic allocations beyond standard containers (`vector`, `unique_ptr`). Side pots and winner lists bounded by player count (2). ✅
 - No leaks: all containers properly cleared in `resetHand`, `endHand`. ✅
 
-### Redundancy elimination
-- Prior commits removed defensive resize in `isHandComplete`. Removed server dependency from `poker::applyAction` (core builds standalone). Fixed side-pot broadcast inclusion. ✅
-
 ## Effectiveness
 
 ### Functional correctness under typical operation
@@ -159,15 +156,6 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 - Server/client targets fail to build due to missing Boost.Asio headers in `/tmp/opencode/boost-prefix` (only asio.hpp, beast.hpp, steady_timer.hpp present). Not a code issue; core targets build fine. Out of scope for this change.
 
 ## Overall Assessment
-
-| Dimension | Rating | Notes |
-|-----------|--------|-------|
-| **Consistency** | ✅ Excellent | All paths validated; no contradictory behavior |
-| **Unambiguity** | ✅ Excellent | Clear semantics; prior bugs fixed |
-| **Correctness** | ✅ Excellent | All FRs met; chip conservation verified; side pots correct |
-| **Completeness** | ✅ Excellent | All 15 functional requirements + 9 success criteria satisfied |
-| **Efficiency** | ✅ Good | O(1) for heads-up; no unnecessary allocations |
-| **Effectiveness** | ✅ Excellent | Meets all success criteria; robust error handling |
 
 ## Conclusion
 
