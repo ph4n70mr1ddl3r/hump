@@ -13,5 +13,7 @@ target_include_directories(server_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(server_lib PUBLIC common core)
 
 # Server executable
-add_executable(poker_server main.cpp)
-target_link_libraries(poker_server PUBLIC server_lib)
+if(BUILD_SERVER)
+    add_executable(poker_server main.cpp)
+    target_link_libraries(poker_server PUBLIC server_lib)
+endif()

@@ -14,6 +14,12 @@ public:
         on_player_removed_callback_ = std::move(callback);
     }
 
+    // Invoked when the disconnect grace period expires (before the removal
+    // timer is started), so the session can fold the player in any active hand.
+    void setGraceExpiredCallback(std::function<void(const std::string&)> callback) {
+        on_grace_expired_callback_ = std::move(callback);
+    }
+
     void onDisconnect(Player& player);
 
     // Called when a player reconnects within grace period
@@ -33,6 +39,7 @@ private:
     int grace_time_ms_;
     int removal_time_ms_;
     TableManager& table_manager_;
+    std::function<void(const std::string&)> on_grace_expired_callback_;
     std::function<void(const std::string&)> on_player_removed_callback_;
 
     // Helper to get current timestamp in milliseconds

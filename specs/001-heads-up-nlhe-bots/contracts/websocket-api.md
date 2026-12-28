@@ -20,7 +20,8 @@ All messages are JSON objects with a `type` field and a `payload` field.
 ## Server → Client Messages
 
 ### `welcome`
-Sent immediately after connection.
+Sent immediately after connection. `current_hand` is the active `hand_id`
+string when a hand is in progress, otherwise `null`.
 
 ```json
 {
@@ -35,6 +36,19 @@ Sent immediately after connection.
       "community_cards": [],
       "dealer_button_position": 0
     }
+  }
+}
+```
+
+### `join_ack`
+Sent to the joining client after a valid `join`.
+
+```json
+{
+  "type": "join_ack",
+  "payload": {
+    "player_id": "uuid",
+    "seat": 0
   }
 }
 ```
@@ -125,10 +139,30 @@ Sent when hand ends (showdown or fold).
     "pot_distribution": [
       { "pot_index": 0, "winner_id": "uuid", "amount": 200 }
     ],
+    "side_pots": [
+      { "pot_index": 1, "amount": 50, "eligible_seats": [0, 1] }
+    ],
     "updated_stacks": {
       "uuid": 600,
       "uuid": 200
     }
+  }
+}
+```
+
+`winners` aggregates each winner's total across the main pot and any side
+pots. `updated_stacks` reports the post-distribution, post-top-up stacks.
+`side_pots` is empty when no side pot exists.
+
+### `top_up_ack`
+Sent in response to a `top_up` request allowed between hands.
+
+```json
+{
+  "type": "top_up_ack",
+  "payload": {
+    "player_id": "uuid",
+    "new_stack": 400
   }
 }
 ```
@@ -187,13 +221,15 @@ Sent for invalid messages or conditions.
 ## Client → Server Messages
 
 ### `join`
-Client requests to take a seat (if empty).
+Client requests to take a seat (if empty). The optional `player_id` is used
+to reconnect to a disconnected seat during the grace period.
 
 ```json
 {
   "type": "join",
   "payload": {
-    "name": "BotAlice"
+    "name": "BotAlice",
+    "player_id": "optional-previous-player-id"
   }
 }
 ```
@@ -212,6 +248,17 @@ Client response to `action_request`.
 }
 ```
 
+### `top_up`
+Requests a top-up to the starting stack. Only valid between hands; during an
+active hand the server responds with error code `top_up_during_hand`.
+
+```json
+{
+  "type": "top_up",
+  "payload": {}
+}
+```
+
 ### `ping`
 Keep‑alive (optional). Server responds with `pong`.
 
@@ -225,6 +272,7 @@ Keep‑alive (optional). Server responds with `pong`.
 ## Error Handling
 
 - If a client sends an invalid message, the server replies with an `error` message and may close the connection.
+- Error codes include `invalid_json`, `invalid_message`, `invalid_input`, `invalid_action`, `invalid_amount`, `invalid_hand`, `invalid_message_type`, `unauthorized`, `player_not_found`, `table_full`, `seat_unavailable`, `player_already_connected`, and `top_up_during_hand`.
 - If a client sends an `action` out‑of‑turn, it is ignored (or error).
 - If a client disconnects, the server starts the grace timer; if the client re‑connects with the same player ID (e.g., via session token), it resumes its seat.
 

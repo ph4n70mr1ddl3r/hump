@@ -1,8 +1,8 @@
 #include "pot.hpp"
+#include "hand.hpp"
 #include "models/player.hpp"
 #include "models/table.hpp"
 #include "models/hand.hpp"
-#include "hand_ranking.hpp"
 #include "../common/logging.hpp"
 #include <algorithm>
 #include <limits>
@@ -80,82 +80,61 @@ void calculateSidePots(Hand& hand) {
 }
 
 void distributePot(Hand& hand, const std::vector<Player*>& winners) {
-    if (!winners.empty() && hand.pot > 0) {
-        int share = hand.pot / static_cast<int>(winners.size());
-        int remainder = hand.pot % static_cast<int>(winners.size());
-        // Collect winner indices and their seat positions for button-order odd-chip distribution
-        // Seat 0 = dealer (button), Seat 1 = small blind, etc.
-        // Earlier position = lower seat number = wins odd chips first
-        std::vector<std::pair<int, size_t>> winner_seat_indices; // (seat, index in winners)
-        for (size_t i = 0; i < winners.size(); ++i) {
-            if (!winners[i]) continue;
-            int seat = -1;
-            for (const auto& player : hand.players) {
-                if (player && player->id == winners[i]->id) {
-                    seat = player->seat;
-                    break;
-                }
-            }
-            winner_seat_indices.emplace_back(seat, i);
-        }
-        // Sort by seat position (ascending = earlier position = button order)
-        // Use manual selection sort to avoid std::sort const-correctness issues
-        for (size_t i = 0; i + 1 < winner_seat_indices.size(); ++i) {
-            size_t min_idx = i;
-            for (size_t j = i + 1; j < winner_seat_indices.size(); ++j) {
-                if (winner_seat_indices[j].first < winner_seat_indices[min_idx].first) {
-                    min_idx = j;
-                }
-            }
-            if (min_idx != i) {
-                std::swap(winner_seat_indices[i], winner_seat_indices[min_idx]);
+    // Collect non-null winners with their seat positions for button-order
+    // odd-chip distribution. Seat 0 = dealer (button), Seat 1 = small blind.
+    // Earlier position = lower seat number = wins odd chips first.
+    std::vector<std::pair<int, Player*>> sorted_winners;
+    for (Player* winner : winners) {
+        if (!winner) continue;
+        int seat = -1;
+        for (const auto& player : hand.players) {
+            if (player && player->id == winner->id) {
+                seat = player->seat;
+                break;
             }
         }
+        sorted_winners.emplace_back(seat, winner);
+    }
+    std::sort(sorted_winners.begin(), sorted_winners.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
 
-        // Distribute main pot following button order for odd chips
-        // winner_seat_indices is already sorted by seat (ascending = button order)
-        // from the selection sort above. Distribute odd chips (remainder) to the
-        // earliest positions (lowest seat numbers) first.
-        for (size_t i = 0; i < winner_seat_indices.size(); ++i) {
-            size_t orig_idx = winner_seat_indices[i].second;
-            if (!winners[orig_idx]) continue;
+    if (!sorted_winners.empty() && hand.pot > 0) {
+        int share = hand.pot / static_cast<int>(sorted_winners.size());
+        int remainder = hand.pot % static_cast<int>(sorted_winners.size());
+        // Distribute odd chips (remainder) to the earliest positions first.
+        for (size_t i = 0; i < sorted_winners.size(); ++i) {
             int amount = share + (static_cast<int>(i) < remainder ? 1 : 0);
             if (amount > 0) {
-                awardPot(winners[orig_idx], amount);
+                awardPot(sorted_winners[i].second, amount);
             }
         }
         hand.pot = 0;
     }
 
-    // Distribute side pots - odd chips go to earliest position (lowest seat number)
+    // Distribute side pots to the best eligible hand(s); odd chips go to the
+    // earliest position (lowest seat number).
     for (auto& side_pot : hand.side_pots) {
-        if (side_pot.amount == 0) continue;
-        // Copy eligible players and sort by seat (ascending = button order)
-        std::vector<Player*> sorted_recipients;
+        if (side_pot.amount <= 0) continue;
+        std::vector<Player*> eligible;
         for (Player* p : side_pot.eligible_players) {
-            sorted_recipients.push_back(p);
+            if (p) eligible.push_back(p);
         }
-        // Manual selection sort by seat (ascending)
-        for (size_t i = 0; i + 1 < sorted_recipients.size(); ++i) {
-            size_t min_idx = i;
-            for (size_t j = i + 1; j < sorted_recipients.size(); ++j) {
-                if (sorted_recipients[j]->seat < sorted_recipients[min_idx]->seat) {
-                    min_idx = j;
-                }
-            }
-            if (min_idx != i) {
-                std::swap(sorted_recipients[i], sorted_recipients[min_idx]);
-            }
+        std::vector<Player*> sorted_recipients =
+            poker::determineWinnersAmong(hand, eligible);
+        if (sorted_recipients.empty()) {
+            common::log::log(common::log::Level::WARN,
+                "distributePot: side pot with no eligible recipients; chips left unawarded");
+            continue;
         }
+        std::sort(sorted_recipients.begin(), sorted_recipients.end(),
+            [](const Player* a, const Player* b) { return a->seat < b->seat; });
         int share = side_pot.amount / static_cast<int>(sorted_recipients.size());
         int rem = side_pot.amount % static_cast<int>(sorted_recipients.size());
-        size_t r_idx = 0;
-        for (Player* recipient : sorted_recipients) {
+        for (size_t r_idx = 0; r_idx < sorted_recipients.size(); ++r_idx) {
             int amount = share + (static_cast<int>(r_idx) < rem ? 1 : 0);
             if (amount > 0) {
-                awardPot(recipient, amount);
+                awardPot(sorted_recipients[r_idx], amount);
             }
-            ++r_idx;
         }
         side_pot.amount = 0;
     }

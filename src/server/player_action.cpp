@@ -2,6 +2,7 @@
 #include "../core/models/player.hpp"
 #include "../core/hand.hpp"
 #include "../common/constants.hpp"
+#include "../common/time.hpp"
 #include <algorithm>
 #include <chrono>
 
@@ -223,8 +224,11 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
     history_entry.player = &player;
     history_entry.action = action;
     history_entry.amount = amount;
-    history_entry.timestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    history_entry.timestamp = common::nowMs();
     hand.history.push_back(history_entry);
+
+    // Capture round completion before turn advancement resets per-round state.
+    const bool betting_round_completed = hand.isBettingRoundComplete();
 
     // Advance current player (simplified - heads-up only, doesn't account for folded players or round transitions)
     // In a full NLHE implementation, this would:
@@ -234,7 +238,7 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
     // 4. Rotate to next active player considering all betting rules
     if (hand.players.size() == 2) {
         // Check if current betting round is complete
-        if (hand.isBettingRoundComplete() && hand.current_betting_round != BettingRound::SHOWDOWN) {
+        if (betting_round_completed && hand.current_betting_round != BettingRound::SHOWDOWN) {
             if (poker::isHandComplete(hand)) {
                 hand.last_advanced_round = BettingRound::SHOWDOWN;
                 hand.current_player_to_act = nullptr;
@@ -336,24 +340,25 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         }
     }
 
-    // If every active (non-folded) player is all-in, no one can respond to a
-    // bet: an all-in player must not be prompted to act (their only offered
-    // action would be "fold", which would incorrectly forfeit a hand they are
-    // entitled to see to showdown). Run out the board: advance through the
-    // remaining betting rounds, dealing community cards, until showdown.
-    if (hand.current_betting_round != BettingRound::SHOWDOWN) {
-        bool all_all_in = true;
+    // If the betting round is complete and no more betting is possible, run
+    // out the board: when at most one active player still has chips, no
+    // player can raise and no one can be asked to act. In heads-up this
+    // covers one player all-in against an opponent with chips as well as both
+    // players all-in; advancing through the remaining rounds deals the board
+    // and reaches showdown. Requiring the round to be complete first is
+    // essential: an all-in raise is complete only after the opponent responds.
+    if (betting_round_completed && hand.current_betting_round != BettingRound::SHOWDOWN) {
         int active_players = 0;
+        int active_with_chips = 0;
         for (size_t i = 0; i < hand.players.size(); ++i) {
             if (i < hand.folded.size() && hand.folded[i]) continue;
             if (!hand.players[i]) continue;
             ++active_players;
             if (hand.players[i]->stack > 0) {
-                all_all_in = false;
-                break;
+                ++active_with_chips;
             }
         }
-        if (all_all_in && active_players >= 2) {
+        if (active_players >= 2 && active_with_chips <= 1) {
             while (hand.current_betting_round != BettingRound::SHOWDOWN) {
                 const bool advanced = hand.advanceRound();
                 if (!advanced) break;

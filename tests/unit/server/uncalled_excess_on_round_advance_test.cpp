@@ -86,7 +86,10 @@ TEST(UncalledExcessOnRoundAdvance, FlopShortAllInReturnsExcessWhenRoundAdvances)
     ASSERT_TRUE(player_action::applyAction(f.hand, f.p2, "raise", 100));
     ASSERT_TRUE(player_action::applyAction(f.hand, f.p1, "call", 50));
 
-    ASSERT_EQ(f.hand.current_betting_round, BettingRound::TURN);
+    // With p1 all-in and p2 the only active player with chips, no further
+    // betting is possible: the board runs out to showdown.
+    ASSERT_EQ(f.hand.current_betting_round, BettingRound::SHOWDOWN);
+    EXPECT_EQ(f.hand.current_player_to_act, nullptr);
     // The uncalled 50 is returned as soon as the flop round completes,
     // so it can never be won by p1 on a later street.
     EXPECT_EQ(f.p2.stack, 250);

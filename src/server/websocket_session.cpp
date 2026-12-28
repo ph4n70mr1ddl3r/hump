@@ -112,6 +112,7 @@ void WebSocketSession::on_read(beast::error_code ec, std::size_t bytes_transferr
         {
             common::log::log(common::log::Level::ERROR, "WebSocket read error: " + ec.message());
         }
+        stop_timers();
         if (auto game_session = game_session_.lock())
         {
             game_session->onDisconnect(shared_from_this());
@@ -139,21 +140,23 @@ void WebSocketSession::on_read(beast::error_code ec, std::size_t bytes_transferr
 
 void WebSocketSession::do_write()
 {
-    std::string message;
+    std::shared_ptr<std::string> message;
     {
         std::lock_guard<std::mutex> lock(write_queue_mutex_);
         if (write_queue_.empty()) {
             is_writing_ = false;
             return;
         }
-        message = write_queue_.front();
+        message = std::make_shared<std::string>(std::move(write_queue_.front()));
+        write_queue_.pop();
     }
     ws_.text(true);
     ws_.async_write(
-        net::buffer(message),
-        beast::bind_front_handler(
-            &WebSocketSession::on_write,
-            shared_from_this()));
+        net::buffer(*message),
+        [self = shared_from_this(), message](beast::error_code ec, std::size_t bytes_transferred)
+        {
+            self->on_write(ec, bytes_transferred);
+        });
 }
 
 void WebSocketSession::on_write(beast::error_code ec, std::size_t bytes_transferred)
@@ -170,17 +173,30 @@ void WebSocketSession::on_write(beast::error_code ec, std::size_t bytes_transfer
         return;
     }
 
+    bool should_write = false;
     {
         std::lock_guard<std::mutex> lock(write_queue_mutex_);
-        write_queue_.pop();
-
         if (!write_queue_.empty())
         {
-            do_write();
-            return;
+            should_write = true;
+        }
+        else
+        {
+            is_writing_ = false;
         }
     }
-    is_writing_ = false;
+    if (should_write)
+    {
+        do_write();
+    }
+}
+
+void WebSocketSession::stop_timers()
+{
+    boost::system::error_code ec;
+    ping_timer_.cancel(ec);
+    pong_timeout_timer_.cancel(ec);
+    pong_pending_ = false;
 }
 
 void WebSocketSession::start_ping_timer()
@@ -208,6 +224,7 @@ void WebSocketSession::on_ping_timer(beast::error_code ec)
             if (ping_ec)
             {
                 // Ping failed, treat as disconnect
+                self->stop_timers();
                 if (auto game_session = self->game_session_.lock())
                 {
                     game_session->onDisconnect(self);
@@ -239,6 +256,7 @@ void WebSocketSession::on_pong_timeout(beast::error_code ec)
     if (pong_pending_)
     {
         // Pong not received in time, treat as disconnect
+        stop_timers();
         if (auto game_session = game_session_.lock())
         {
             game_session->onDisconnect(shared_from_this());

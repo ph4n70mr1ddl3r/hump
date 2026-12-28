@@ -32,33 +32,35 @@ cmake -DCMAKE_BUILD_TYPE=Release ..
 make -j$(nproc)
 ```
 
-This will produce two executables:
-- `server/poker_server`
-- `client/poker_bot`
+This will produce two executables (relative to the build directory):
+- `./src/server/poker_server`
+- `./src/client/poker_bot`
 
 ## Running the Server
 
 ```bash
-./server/poker_server --port 8080 --ample-time 30 --removal-timeout 60
+./src/server/poker_server --port 8080 --ample-time 30 --removal-timeout 60
 ```
 
 Options:
 - `--port`: WebSocket port (default 8080)
 - `--ample-time`: grace period for disconnections in seconds (default 30)
-- `--removal-timeout`: time after which disconnected players are removed (default 60)
+- `--removal-timeout`: time after which disconnected players are removed in seconds (default 60)
+- `--action-timeout`: per-action timeout in milliseconds (default 30000)
+- `--disconnect-grace-time`: alias for setting the grace period directly in milliseconds
 
 The server will wait for two clients to connect.
 
 ## Running the Client (Bot)
 
 ```bash
-./client/poker_bot localhost 8080 RandomBot
+./src/client/poker_bot localhost 8080 RandomBot
 ```
 
 Options:
 - `host`: server hostname (default: localhost)
 - `port`: server port (default: 8080)
-- `name`: display name (optional)
+- `name`: display name (default: Bot)
 
 Run two instances (in separate terminals) to start a heads‑up game.
 
@@ -71,21 +73,19 @@ cd build
 ctest --output-on-failure
 ```
 
-Integration tests (require server running) are available in `tests/integration/`.
+Contract and integration tests are available in `tests/contract/` and `tests/integration/`.
 
 ## Configuration
 
 Server configuration is provided exclusively via command‑line arguments (see “Running the Server” above). No configuration files are used, per spec requirement.
 
-### Bot Configuration
+### Bot Behavior
 
-### Bot Configuration
+The bot follows the fixed defaults from the specification:
 
-Bot behavior can be tuned via environment variables:
-
-- `BOT_MIN_DELAY_MS`: minimum thinking delay (default 500)
-- `BOT_MAX_DELAY_MS`: maximum thinking delay (default 3000)
-- `BOT_TOPUP_THRESHOLD_BB`: stack threshold for auto‑top‑up (default 5)
+- Random decision delay: 0.5–3 seconds (500–3000 ms) before each action
+- Starting stack: 100 BB (400 chips at 2/4 blinds)
+- Automatic top-up: between hands, when the stack falls below 5 BB (20 chips), restored to 100 BB
 
 ## Development
 

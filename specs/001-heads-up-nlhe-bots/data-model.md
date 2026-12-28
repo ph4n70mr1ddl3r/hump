@@ -7,8 +7,8 @@ Represents a single heads‑up poker table.
 
 **Fields**:
 - `id`: unique identifier (UUID or integer)
-- `seat_1`: reference to Player in seat 1 (button)
-- `seat_2`: reference to Player in seat 2 (big blind)
+- `seat_1`: reference to Player in seat 1
+- `seat_2`: reference to Player in seat 2 (the button/dealer seat is tracked by `dealer_button_position` and rotates between hands)
 - `current_hand`: reference to Hand currently being played (nullable)
 - `pot`: total chips in the main pot (integer)
 - `side_pots`: list of side pots (if any)

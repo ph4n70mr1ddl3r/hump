@@ -39,6 +39,7 @@ private:
     void start_ping_timer();
     void on_ping_timer(beast::error_code ec);
     void on_pong_timeout(beast::error_code ec);
+    void stop_timers();
 
     websocket::stream<tcp::socket> ws_;
     beast::flat_buffer buffer_;

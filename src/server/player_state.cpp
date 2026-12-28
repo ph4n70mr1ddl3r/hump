@@ -1,5 +1,5 @@
 #include "player_state.hpp"
-#include <chrono>
+#include "../common/time.hpp"
 
 PlayerStateManager::PlayerStateManager(ConnectionManager& connection_manager, TableManager& table_manager, int grace_time_ms, int removal_time_ms, std::function<void(const std::string&)> on_player_removed_callback)
     : connection_manager_(connection_manager),
@@ -42,6 +42,13 @@ void PlayerStateManager::onGraceTimerExpired(const std::string& player_id)
     {
         player->is_sitting_out = true;
     }
+    // Per FR-004, mark the player folded in any active hand and let the
+    // session advance the game (otherwise the opponent is left waiting
+    // indefinitely on a player who can no longer act).
+    if (on_grace_expired_callback_)
+    {
+        on_grace_expired_callback_(player_id);
+    }
     // Start removal timer. It must route through onRemovalTimerExpired --
     // merely invoking the removed-callback here announced the removal
     // without ever taking the player off the table, so their seat was
@@ -71,6 +78,5 @@ bool PlayerStateManager::isActive(const Player& player) const
 
 uint64_t PlayerStateManager::now() const
 {
-    using namespace std::chrono;
-    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    return common::nowMs();
 }

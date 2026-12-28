@@ -12,9 +12,29 @@ option(BUILD_CLIENT "Build client executable" ON)
 # Include directories
 include_directories(${CMAKE_SOURCE_DIR}/src)
 
-# Use local stub headers for Boost (since Boost libraries may not be available)
-include_directories(/tmp/opencode/boost-prefix/usr/include)
-add_definitions(-DBOOST_ALL_NO_LIB -DBOOST_DISABLE_THREADS)
+# Header-only Boost (Asio/Beast). Locate Boost headers from standard paths or
+# an explicit -DBOOST_INCLUDE_DIR=/path/to/include.
+find_path(BOOST_INCLUDE_DIR boost/beast.hpp
+    HINTS ${Boost_INCLUDE_DIRS}
+    PATH_SUFFIXES include)
+if(NOT BOOST_INCLUDE_DIR AND
+   EXISTS "/tmp/opencode/boost-prefix/usr/include/boost/beast.hpp")
+    # Compatibility fallback for environments without full Boost installed;
+    # real Boost headers above take priority when available.
+    set(BOOST_INCLUDE_DIR "/tmp/opencode/boost-prefix/usr/include")
+    message(WARNING
+        "Real Boost headers not found; using local Boost stub headers from "
+        "/tmp/opencode/boost-prefix/usr/include. Server/client targets require "
+        "full Boost.Asio/Boost.Beast headers.")
+endif()
+if(NOT BOOST_INCLUDE_DIR)
+    message(FATAL_ERROR
+        "Boost headers not found (boost/asio.hpp and boost/beast.hpp are required). "
+        "Install Boost development headers (e.g. libboost-all-dev) or configure with "
+        "-DBOOST_INCLUDE_DIR=/path/to/include.")
+endif()
+include_directories(${BOOST_INCLUDE_DIR})
+add_definitions(-DBOOST_ALL_NO_LIB)
 
 # nlohmann/json via FetchContent
 include(FetchContent)
@@ -27,6 +47,7 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 # Google Test via FetchContent (if tests enabled)
 if(BUILD_TESTS)
+    enable_testing()
     FetchContent_Declare(
         googletest
         GIT_REPOSITORY https://github.com/google/googletest.git
@@ -43,7 +64,15 @@ if(BUILD_TESTS)
 endif()
 
 # Installation (optional)
-install(TARGETS poker_server poker_bot
-        RUNTIME DESTINATION bin
-        LIBRARY DESTINATION lib
-        ARCHIVE DESTINATION lib)
+if(TARGET poker_server)
+    install(TARGETS poker_server
+            RUNTIME DESTINATION bin
+            LIBRARY DESTINATION lib
+            ARCHIVE DESTINATION lib)
+endif()
+if(TARGET poker_bot)
+    install(TARGETS poker_bot
+            RUNTIME DESTINATION bin
+            LIBRARY DESTINATION lib
+            ARCHIVE DESTINATION lib)
+endif()

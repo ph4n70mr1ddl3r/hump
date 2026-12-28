@@ -10,6 +10,3 @@ add_library(core
 
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(core PUBLIC common nlohmann_json::nlohmann_json)
-
-# Create models directory
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/models)

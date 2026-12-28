@@ -21,7 +21,7 @@ struct Player {
     std::vector<Card> hole_cards; // exactly 2 cards when in a hand
     ConnectionStatus connection_status;
     uint64_t last_action_timestamp; // milliseconds since epoch
-    std::optional<uint64_t> disconnected_at; // nullable timestamp
+    std::optional<uint64_t> disconnected_at; // milliseconds since epoch (nullable)
     bool is_sitting_out; // true if player has been folded due to timeout
 
     [[nodiscard]] bool isValid() const {
@@ -36,7 +36,7 @@ struct Player {
     }
 
     [[nodiscard]] bool needsTopUp() const {
-        return stack < common::constants::BIG_BLIND * 5;
+        return stack < common::constants::BIG_BLIND * common::constants::TOPUP_THRESHOLD_BB;
     }
 
     void topUp() {

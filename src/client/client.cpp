@@ -30,7 +30,7 @@ void Client::run()
         websocket::stream<tcp::socket> ws(ioc);
         net::connect(ws.next_layer(), endpoints);
 
-        ws.handshake(host_, "/");
+        ws.handshake(host_, "/table");
 
         std::cout << "Connected to server at " << host_ << ":" << port_ << std::endl;
 
@@ -234,10 +234,20 @@ void Client::run()
                 stack_ = payload.at("new_stack").get<int>();
                 std::cout << "Stack topped up to " << stack_ << std::endl;
             }
+            else if (type == "community_cards_dealt" ||
+                     type == "player_disconnected" ||
+                     type == "player_reconnected" ||
+                     type == "player_removed" ||
+                     type == "pong" ||
+                     type == "join_ack")
+            {
+                std::cout << "Server event: " << msg << std::endl;
+            }
             else if (type == "error")
             {
+                // Log recoverable errors and keep the session alive; the server
+                // will close the connection if the error is fatal.
                 std::cerr << "Server error: " << msg << std::endl;
-                break;
             }
             else
             {

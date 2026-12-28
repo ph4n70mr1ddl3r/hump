@@ -4,7 +4,7 @@
 
 This review examines the codebase for **consistency, unambiguity, correctness, completeness, efficiency, and effectiveness** across all modules (core poker logic, server WebSocket handling, client strategies, and common utilities).
 
-The review builds upon prior iterative review passes (commits `1460f0d`, `96582a2`, `ec6379e`, `f68685c`, `8383ecf`, `50630f8`, `d5c107a`, `da147eb`) that addressed critical bugs. This pass confirms those fixes remain correct and identifies no new critical issues.
+The review builds upon prior iterative review passes (commits `1460f0d`, `96582a2`, `ec6379e`, `f68685c`, `8383ecf`, `50630f8`, `d5c107a`, `da147eb`) that addressed critical bugs. This pass confirms those fixes remain correct. A final pass (see the end of this document) reviewed the uncommitted follow-up work and found additional correctness, protocol, documentation, and build-system issues, all of which are fixed and verified.
 
 ## Consistency
 
@@ -166,8 +166,61 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 ### Finding 11: `--removal-timeout` parsed as milliseconds instead of seconds
 - README, quickstart, `--help` text, and spec all document `--removal-timeout` in **seconds** (default 60), but `src/server/main.cpp` parsed the value directly as milliseconds and rejected anything `< 1000`, so the documented invocation `./poker_server --ample-time 30 --removal-timeout 60` failed at startup ("Removal timeout must be at least 1000 ms"). Fixed to parse seconds and multiply by 1000, mirroring the existing `--ample-time` handling, with a ≥1 second validation. All documented CLI examples now work as written.
 
-## Overall Assessment
-
 ## Conclusion
 
 The heads-up NLHE bot server codebase has been reviewed and updated. All identified findings (dead declarations, round naming, payload fields, trigger condition, winner sorting, rank casing, min_raise alignment, initial action request) have been implemented and verified via unit tests (core library builds and passes). The repository is ready for commit and push to origin/master.
+
+## Final Review Pass: Findings 12–21
+
+The uncommitted follow-up work was reviewed together with the full codebase for consistency, unambiguity, correctness, completeness, efficiency, and effectiveness. Findings and fixes:
+
+### Finding 12: WebSocket write deadlock and dangling async write buffer (correctness, effectiveness)
+- `WebSocketSession::on_write()` held `write_queue_mutex_` while calling `do_write()`, which re-acquired the same non-recursive mutex. Any time two or more messages queued (the normal hand-start burst: `join_ack`, `hand_started`, `action_request`), the server deadlocked permanently.
+- `do_write()` passed `net::buffer(message)` referencing a local `std::string`; the string was destroyed before Beast's `async_write` completed, a use-after-free.
+- Fixed by moving the queued message into a `shared_ptr<std::string>`, popping it under the lock, releasing the lock before `async_write`, and keeping the buffer alive in the write completion handler. `on_write()` re-checks the queue under the lock and calls `do_write()` outside it.
+- Ping/pong timers are now canceled on read error, ping failure, and pong timeout so a dead connection does not keep retrying and retain the session.
+
+### Finding 13: All-in runout condition and timing (correctness)
+- `player_action::applyAction` ran out the board only when all active players had stack 0. In heads-up when one player was all-in and the opponent still had chips, after the round completed the server sent `action_request` to the all-in player with only `"fold"` offered (stack 0 leaves no call/raise), letting them forfeit or time out.
+- Fixed the runout condition to trigger when the betting round is complete and at most one active player has chips (and at least two active players remain), dealing the remaining streets and reaching showdown in the same action. The round-complete gate is essential so an all-in raise still waits for the opponent's call/fold before any board cards run out.
+- Updated the short all-in flop regression test to assert SHOWDOWN and no player to act; added `AllInRaiseWaitsForOpponentBeforeRunningOutBoard` to pin the pending-response case.
+
+### Finding 14: `hand_completed.updated_stacks` captured before pot distribution (correctness, consistency)
+- `finalizeAction` snapshotted stacks before `TableManager::endHand()` distributed the pot, so winner stacks in the broadcast omitted their pot winnings. The intended "pre-top-up" snapshot also conflicted with automatic top-up in `endHand` and the immediate next-hand start, causing clients to send `top_up` requests that were rejected as `top_up_during_hand`.
+- Fixed by removing the pre-distribution snapshot and reporting live stacks after `endHand` (post-distribution, post-top-up). The contract documents this; the client still supports explicit between-hand `top_up` requests.
+
+### Finding 15: Side-pot distribution ignored winners; broadcast output inconsistent (correctness, consistency)
+- `pot::distributePot` split every side pot among all eligible players regardless of hand ranking; `broadcastHandCompleted` used global winners intersected with eligible players (falling back to splitting all eligible) and emitted duplicate winner entries for players winning multiple pots.
+- Added `poker::determineWinnersAmong(hand, candidates)` (null-safe, 5–7 card guarded) and used it in `determineWinners`, `pot::distributePot`, and `broadcastHandCompleted` so each side pot goes to the best eligible hand with the same odd-chip seat ordering. Broadcast now aggregates `amount_won` per winner (one entry per winner), skips the main pot when it is zero, and handles null winners safely. Added a three-player regression test where a short all-in player wins the main pot while the best eligible hand wins the side pot.
+
+### Finding 16: Timestamp unit ambiguity (unambiguity)
+- The data model specifies UNIX epoch milliseconds, and `disconnected_at`/`PlayerStateManager::now()` used milliseconds, but `Player::last_action_timestamp`, `ActionHistory::timestamp`, and `Hand::completed_at` used `to_time_t` (seconds).
+- Added `common::nowMs()` and standardized all timestamps and model comments to milliseconds.
+
+### Finding 17: Hand reset and table-state synchronization gaps (correctness, consistency)
+- `poker::startHand`/`resetHand` did not reset `last_advanced_round`; `TableManager::startHand` left `current_hand_` set and `table_.current_hand` dangling if dealing failed (after already deducting blinds); `Table::pot` stayed 0 after blinds and `Table::community_cards`/`side_pots` were never synced from the active hand; `sendWelcome` always reported an empty table.
+- Fixed by resetting `last_advanced_round`, dealing hole cards before posting blinds and clearing the failed hand on deck exhaustion, syncing `Table` pot/community/side pots after start/actions/folds, and populating `welcome` with live seat stacks/connection state, active hand id, pot, board, and dealer position. Removed unused duplicate private round helpers from `TableManager`.
+
+### Finding 18: Missing `community_cards_dealt` broadcasts on all-in runouts (completeness, effectiveness)
+- The previous trigger depended on `last_advanced_round` being `PREFLOP`/`FLOP`/`TURN`; an all-in runout set it to `SHOWDOWN`, so the flop/turn/river were dealt silently.
+- Fixed by tracking the count of announced community cards per hand and emitting `flop`/`turn`/`river` messages (with cards sliced to the corresponding street) whenever each threshold is newly reached, including multi-street runouts. Reset on every new hand.
+
+### Finding 19: CLI, documentation, CMake, and test-discovery inconsistencies (unambiguity, completeness, effectiveness)
+- `quickstart.md` still referenced `./client/poker_bot`, duplicated the `Bot Configuration` heading, and documented environment variables that were never implemented; the client CLI required host/port despite the documented defaults.
+- `main.cpp` hardcoded default timeouts, had no upper bound on `--removal-timeout` (integer overflow possible when multiplying by 1000), and reported a misleading error for `--ample-time`.
+- `CMakeLists.txt` hardcoded `/tmp/opencode/boost-prefix/usr/include` stub headers (shadowing real Boost and breaking portability); `BUILD_SERVER`/`BUILD_CLIENT` options were ignored; `enable_testing()` was only in `tests/CMakeLists.txt`, so `ctest` from the build root found zero tests despite `BUILD_TESTS=ON`; `install(TARGETS ...)` referenced targets that may not exist.
+- Fixed: docs paths/headings/client defaults; honest fixed bot-behavior docs; server defaults from constants and bounded seconds-to-ms parsing; CMake `find_path` Boost discovery with a clear failure message; honored build options and guarded install; enabled testing at the root. Updated the WebSocket contract with `join_ack`, `top_up`/`top_up_ack`, `side_pots`, reconnect `player_id`, error codes, `welcome.current_hand`, and live `updated_stacks` semantics; clarified rotating dealer seats in the data model.
+
+### Finding 20: Message validation and error reporting (unambiguity, correctness)
+- `handleMessage` mapped every `nlohmann::json::exception` (including payload type errors after successful parsing) to `invalid_json` / "Failed to parse JSON"; `handleAction` used `get<int>()` directly, which could silently truncate non-integer numbers or throw an opaque parse error for out-of-range values.
+- Split parse errors (`invalid_json`) from schema/field errors (`invalid_message`); explicitly require integer amounts and range-check them before conversion (`invalid_amount`); reordered `handleTopUp` to check seated player before hand state.
+
+### Finding 21: Cleanup and hazard reduction (consistency, efficiency, effectiveness)
+- Action timeout handler now captures `weak_ptr<GameSession>` (no self-owning handler cycle) and `GameSession::~GameSession()` cancels the pending timer.
+- Shared `TOPUP_THRESHOLD_BB` constant between `Player` and client stack management; corrected the stale `RandomStrategy::chooseAction` comment on call amounts.
+- Removed tracked `build_check/_deps` generated artifacts from the git index (already covered by `.gitignore`).
+
+### Verification
+- Full build with real Boost.Asio/Beast headers succeeds for `core`, `common`, `server_lib`, `client_lib`, `poker_server`, `poker_bot`, and all test executables.
+- `ctest --output-on-failure` from the build root: **203/203 tests passed**.
+- End-to-end run with `poker_server` and two `poker_bot` clients completed 3 hands / 8 actions in 12 seconds with no invalid actions; queued broadcasts (`action_applied`, `community_cards_dealt`, `hand_completed`) were delivered without deadlock and `updated_stacks` reflected post-distribution stacks.

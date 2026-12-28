@@ -9,8 +9,9 @@ public:
     RandomStrategy();
 
     // Choose an action given possible actions and betting context
-    // Returns a pair of (action, amount). For fold/call, amount is 0.
-    // For raise, amount is between min_raise and max_raise (inclusive).
+    // Returns a pair of (action, amount). For fold, amount is 0; for call,
+    // amount is call_amount; for raise, amount is between min_raise and
+    // max_raise (inclusive).
     std::pair<std::string, int> chooseAction(
         const std::vector<std::string>& possible_actions,
         int call_amount,

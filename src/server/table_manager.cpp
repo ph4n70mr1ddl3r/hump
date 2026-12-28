@@ -1,5 +1,6 @@
 #include "table_manager.hpp"
 #include "../common/logging.hpp"
+#include "../common/time.hpp"
 #include "../core/deck.hpp"
 #include "../core/hand.hpp"
 #include "../core/pot.hpp"
@@ -88,6 +89,7 @@ bool TableManager::startHand() {
     hand.pot = 0;
     hand.side_pots.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
+    hand.last_advanced_round = BettingRound::SHOWDOWN;
     // Determine dealer position (use table_.dealer_button_position)
     // For now, set current player to act as the small blind (acts first preflop)
     hand.current_player_to_act = (table_.dealer_button_position == 0) ? table_.seat_1 : table_.seat_2;
@@ -106,6 +108,22 @@ bool TableManager::startHand() {
     this->current_hand_ = std::make_unique<Hand>(hand);
     Hand* stored_hand = this->current_hand_.get();
     table_.current_hand = stored_hand;
+
+    // Deal hole cards before posting blinds so a deck failure leaves stacks
+    // and table state untouched.
+    try {
+        for (auto player : stored_hand->players) {
+            player->hole_cards.clear();
+            player->hole_cards.push_back(stored_hand->deck.deal());
+            player->hole_cards.push_back(stored_hand->deck.deal());
+        }
+    } catch (const std::out_of_range& e) {
+        common::log::log(common::log::Level::ERROR, std::string("Deck exhausted: ") + e.what());
+        current_hand_.reset();
+        table_.current_hand = nullptr;
+        table_.state = TableState::WAITING_FOR_PLAYERS;
+        return false;
+    }
 
     // Post blinds - find indices for small blind and big blind players
     int small_blind_amount = common::constants::SMALL_BLIND;
@@ -142,22 +160,11 @@ bool TableManager::startHand() {
         }
     }
 
-    // Deal hole cards
-    try {
-        for (auto player : stored_hand->players) {
-            player->hole_cards.clear();
-            player->hole_cards.push_back(stored_hand->deck.deal());
-            player->hole_cards.push_back(stored_hand->deck.deal());
-        }
-    } catch (const std::out_of_range& e) {
-        common::log::log(common::log::Level::ERROR, std::string("Deck exhausted: ") + e.what());
-        return false;
-    }
-
     // Update table state
     table_.state = TableState::HAND_IN_PROGRESS;
     table_.community_cards.clear();
-    table_.pot = 0;
+    table_.side_pots.clear();
+    table_.pot = stored_hand->pot;
 
     return true;
 }
@@ -190,13 +197,14 @@ void TableManager::endHand() {
     table_.pot = 0;
 
     // Set completion timestamp
-    hand->completed_at = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    hand->completed_at = common::nowMs();
 
     // Clear current hand
     current_hand_.reset();
     table_.current_hand = nullptr;
     table_.state = TableState::WAITING_FOR_PLAYERS;
     table_.community_cards.clear();
+    table_.side_pots.clear();
     // Rotate dealer button (2 seats: SEAT_1 and SEAT_2)
     table_.dealer_button_position = (table_.dealer_button_position + 1) % common::constants::NUM_SEATS;
 }
@@ -219,56 +227,61 @@ bool TableManager::processPlayerAction(const std::string& player_id, const std::
         return false;
     }
 
-    // Update table pot from hand pot
+    // Update table snapshot from hand state
     table_.pot = hand->pot;
+    table_.community_cards = hand->community_cards;
+    table_.side_pots = hand->side_pots;
 
     return true;
 }
 
-void TableManager::dealCommunityCards() {
-    if (!table_.current_hand) {
-        return;
-    }
-
+bool TableManager::foldPlayer(const std::string& player_id) {
     Hand* hand = table_.current_hand;
-    int count = 0;
+    if (!hand) return false;
 
-    switch (hand->current_betting_round) {
-        case BettingRound::PREFLOP:
-            count = 0;
-            break;
-        case BettingRound::FLOP:
-            count = 3;
-            break;
-        case BettingRound::TURN:
-        case BettingRound::RIVER:
-            count = 1;
-            break;
-        case BettingRound::SHOWDOWN:
-            count = 0;
-            break;
-    }
+    auto player = findPlayer(player_id);
+    if (!player) return false;
 
-    for (int i = 0; i < count; ++i) {
-        if (hand->deck.empty()) {
-            common::log::log(common::log::Level::ERROR, "Deck exhausted while dealing community cards");
-            return;
+    size_t player_index = hand->players.size();
+    for (size_t i = 0; i < hand->players.size(); ++i) {
+        if (hand->players[i] == player.get()) {
+            player_index = i;
+            break;
         }
-        Card card = hand->deck.deal();
-        hand->community_cards.push_back(card);
-        table_.community_cards.push_back(card);
     }
-}
+    if (player_index == hand->players.size()) return false;
+    if (hand->folded.size() < hand->players.size()) {
+        hand->folded.resize(hand->players.size(), false);
+    }
+    if (hand->folded[player_index]) return false;
 
-void TableManager::advanceBettingRound() {
-    if (!table_.current_hand) {
-        return;
+    hand->folded[player_index] = true;
+
+    ActionHistory entry;
+    entry.player = player.get();
+    entry.action = "fold";
+    entry.amount = 0;
+    entry.timestamp = common::nowMs();
+    hand->history.push_back(entry);
+
+    // Find the remaining active player(s)
+    int active_players = 0;
+    Player* next_player = nullptr;
+    for (size_t i = 0; i < hand->players.size(); ++i) {
+        if (!hand->folded[i] && hand->players[i]) {
+            ++active_players;
+            next_player = hand->players[i];
+        }
     }
 
-    Hand* hand = table_.current_hand;
-    bool advanced = hand->advanceRound();
-
-    if (advanced) {
-        dealCommunityCards();
+    if (active_players <= 1) {
+        hand->last_advanced_round = BettingRound::SHOWDOWN;
+        hand->current_player_to_act = nullptr;
+    } else if (hand->current_player_to_act == player.get()) {
+        hand->current_player_to_act = next_player;
     }
+    table_.pot = hand->pot;
+    table_.community_cards = hand->community_cards;
+    table_.side_pots = hand->side_pots;
+    return true;
 }

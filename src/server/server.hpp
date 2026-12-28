@@ -7,7 +7,10 @@
 
 class Server {
 public:
-    Server(boost::asio::io_context& ioc, unsigned short port, int action_timeout_ms = 30000, int disconnect_grace_time_ms = 30000, int removal_timeout_ms = 60000);
+    Server(boost::asio::io_context& ioc, unsigned short port,
+           int action_timeout_ms = common::constants::ACTION_TIMEOUT_MS,
+           int disconnect_grace_time_ms = common::constants::DISCONNECT_GRACE_TIME_MS,
+           int removal_timeout_ms = common::constants::REMOVAL_TIMEOUT_MS);
 
 private:
     void start_accept();

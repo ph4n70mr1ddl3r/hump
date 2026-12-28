@@ -69,3 +69,32 @@ TEST(PotDistributionTest, FoldedContributionsStayInMainPot) {
     EXPECT_EQ(f.p2.stack, 14);
     EXPECT_EQ(f.p1.stack, 0);
 }
+
+TEST(PotDistributionTest, SidePotIsAwardedToBestEligibleHand) {
+    Player p1{"p1", "P1", 0, 0, {Card("Ah"), Card("Ad")}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "P2", 0, 1, {Card("Kh"), Card("Kd")}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p3{"p3", "P3", 0, 2, {Card("2c"), Card("3c")}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Hand hand;
+    hand.players = {&p1, &p2, &p3};
+    hand.player_bets = {50, 100, 100};
+    hand.folded = {false, false, false};
+    hand.community_cards = {Card("Qs"), Card("Jh"), Card("9c"), Card("7d"), Card("5s")};
+    hand.pot = 250;
+    hand.current_betting_round = BettingRound::SHOWDOWN;
+    hand.min_raise = common::constants::BIG_BLIND;
+
+    poker::calculateSidePots(hand);
+    ASSERT_EQ(hand.pot, 150); // 3 players x 50 matched
+    ASSERT_EQ(hand.side_pots.size(), 1u);
+    ASSERT_EQ(hand.side_pots[0].amount, 100); // p2 and p3 x 50
+
+    // p1 (short all-in) wins the main pot; the side pot goes to p2, the best
+    // eligible hand among p2 and p3, not split among all eligible players.
+    pot::distributePot(hand, {&p1});
+    EXPECT_EQ(p1.stack, 150);
+    EXPECT_EQ(p2.stack, 100);
+    EXPECT_EQ(p3.stack, 0);
+    EXPECT_EQ(hand.pot, 0);
+    EXPECT_TRUE(hand.side_pots.empty());
+}

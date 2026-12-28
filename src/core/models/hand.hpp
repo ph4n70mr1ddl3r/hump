@@ -25,7 +25,7 @@ struct ActionHistory {
     Player* player;
     std::string action; // "fold", "call", "raise"
     int amount;
-    uint64_t timestamp;
+    uint64_t timestamp; // milliseconds since epoch
 };
 
 struct Hand {
@@ -45,7 +45,7 @@ struct Hand {
     int min_raise; // minimum raise amount
     std::vector<ActionHistory> history;
     std::vector<Player*> winners; // populated at showdown
-    uint64_t completed_at; // timestamp when hand finished
+    uint64_t completed_at; // milliseconds since epoch when hand finished
 
     [[nodiscard]] bool isValid() const {
         return players.size() == 2 &&

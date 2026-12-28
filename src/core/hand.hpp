@@ -28,6 +28,9 @@ bool isHandComplete(const Hand& hand);
 // Determine winner(s) of the hand (multiple players can split pot)
 std::vector<Player*> determineWinners(const Hand& hand);
 
+// Determine best-hand winner(s) among a specific set of candidate players
+std::vector<Player*> determineWinnersAmong(const Hand& hand, const std::vector<Player*>& candidates);
+
 // Calculate side pots based on all-in situations
 void calculateSidePots(Hand& hand);
 

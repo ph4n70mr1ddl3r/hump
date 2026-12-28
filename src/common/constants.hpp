@@ -6,6 +6,7 @@ namespace constants {
 constexpr int SMALL_BLIND = 2;
 constexpr int BIG_BLIND = 4;
 constexpr int STARTING_STACK = 400;
+constexpr int TOPUP_THRESHOLD_BB = 5;
 constexpr int DEFAULT_MIN_RAISE = 4;
 constexpr int ACTION_TIMEOUT_MS = 30000;
 constexpr int DISCONNECT_GRACE_TIME_MS = 30000;

@@ -29,13 +29,14 @@ public:
     // Player actions (to be implemented in player_action.cpp)
     bool processPlayerAction(const std::string& player_id, const std::string& action, int amount);
 
+    // Fold a seated player in the current hand without requiring an active
+    // connection (used when a disconnect grace period or action timeout expires)
+    bool foldPlayer(const std::string& player_id);
+
 private:
     Table table_;
     std::vector<std::shared_ptr<Player>> players_;
     std::unique_ptr<Hand> current_hand_;
-
-    void dealCommunityCards();
-    void advanceBettingRound();
 
     // Helper to find player by ID
     std::shared_ptr<Player> findPlayer(const std::string& player_id) const;

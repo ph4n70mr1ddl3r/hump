@@ -5,7 +5,8 @@
 namespace stack_management {
 
 inline bool shouldTopUp(int currentStack) {
-    return currentStack < common::constants::BIG_BLIND * 5;
+    return currentStack <
+           common::constants::BIG_BLIND * common::constants::TOPUP_THRESHOLD_BB;
 }
 
 inline int topUpAmount(int currentStack) {

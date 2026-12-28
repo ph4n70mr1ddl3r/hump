@@ -33,21 +33,21 @@ cmake -DCMAKE_BUILD_TYPE=Release ..
 make -j$(nproc)
 ```
 
-This produces two executables:
+This produces two executables under `src/server/` and `src/client/` (paths below are relative to the build directory):
 
-- `poker_server`
-- `poker_bot`
+- `./src/server/poker_server`
+- `./src/client/poker_bot`
 
 ### Running the Server
 
 ```bash
-./poker_server --port 8080 --ample-time 30 --removal-timeout 60
+./src/server/poker_server --port 8080 --ample-time 30 --removal-timeout 60
 ```
 
 ### Running the Client (Bot)
 
 ```bash
-./poker_bot localhost 8080 RandomBot
+./src/client/poker_bot localhost 8080 RandomBot
 ```
 
 Run two instances in separate terminals to start a heads‑up game.
@@ -61,7 +61,7 @@ cd build
 ctest --output-on-failure
 ```
 
-Integration tests (require server running) are available in `tests/integration/`.
+Contract and integration tests are available in `tests/contract/` and `tests/integration/`.
 
 ## Documentation
 

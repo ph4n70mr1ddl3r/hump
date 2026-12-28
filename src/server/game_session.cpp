@@ -5,7 +5,9 @@
 #include "../common/uuid.hpp"
 #include "../common/constants.hpp"
 #include "../common/logging.hpp"
+#include "../common/time.hpp"
 #include "../core/hand.hpp"
+#include <algorithm>
 #include <boost/beast.hpp>
 #include <iostream>
 
@@ -19,9 +21,17 @@ GameSession::GameSession(boost::asio::io_context& ioc, int action_timeout_ms, in
       connection_manager_(ioc),
       player_state_manager_(connection_manager_, table_manager_, disconnect_grace_time_ms, removal_timeout_ms, nullptr)
 {
+    player_state_manager_.setGraceExpiredCallback([this](const std::string& player_id) {
+        onGraceTimerExpired(player_id);
+    });
     player_state_manager_.setRemovalCallback([this](const std::string& player_id) {
         broadcastPlayerRemoved(player_id);
     });
+}
+
+GameSession::~GameSession()
+{
+    cancelActionTimer();
 }
 
 nlohmann::json GameSession::createErrorResponse(const std::string& code, const std::string& message) const
@@ -44,14 +54,31 @@ void GameSession::handleMessage(const std::string& message, std::shared_ptr<WebS
         return;
     }
 
+    nlohmann::json json;
     try
     {
-        nlohmann::json json = nlohmann::json::parse(message);
-        if (!json.contains("type")) {
+        json = nlohmann::json::parse(message);
+    }
+    catch (const nlohmann::json::parse_error&)
+    {
+        sendJson(session, createErrorResponse("invalid_json", "Malformed JSON"));
+        return;
+    }
+
+    try
+    {
+        if (!json.is_object())
+        {
+            sendJson(session, createErrorResponse("invalid_json", "Message must be a JSON object"));
+            return;
+        }
+        if (!json.contains("type"))
+        {
             sendJson(session, createErrorResponse("invalid_json", "Missing 'type' field"));
             return;
         }
-        if (!json.contains("payload")) {
+        if (!json.contains("payload"))
+        {
             sendJson(session, createErrorResponse("invalid_json", "Missing 'payload' field"));
             return;
         }
@@ -78,9 +105,9 @@ void GameSession::handleMessage(const std::string& message, std::shared_ptr<WebS
             sendJson(session, createErrorResponse("invalid_message_type", "Unknown message type"));
         }
     }
-    catch (const nlohmann::json::exception& e)
+    catch (const nlohmann::json::exception&)
     {
-        sendJson(session, createErrorResponse("invalid_json", "Failed to parse JSON"));
+        sendJson(session, createErrorResponse("invalid_message", "Invalid or missing message fields"));
     }
     catch (const std::exception& e)
     {
@@ -101,17 +128,34 @@ void GameSession::sendWelcome(std::shared_ptr<WebSocketSession> session)
 
     common::log::log(common::log::Level::INFO, "Welcome sent to player_id: " + player_id);
 
+    const Table& table = table_manager_.getTable();
+    const Hand* hand = table_manager_.getCurrentHand();
+
+    auto seat_to_json = [](const Player* player) -> nlohmann::json {
+        if (!player) return nullptr;
+        return {
+            {"player_id", player->id},
+            {"stack", player->stack},
+            {"connected", player->connection_status == ConnectionStatus::CONNECTED}
+        };
+    };
+
+    nlohmann::json community_cards = nlohmann::json::array();
+    for (const Card& card : table.community_cards) {
+        community_cards.push_back(card.toString());
+    }
+
     nlohmann::json welcome = {
         {"type", "welcome"},
         {"payload", {
             {"player_id", player_id},
             {"table", {
-                {"seat_1", nullptr},
-                {"seat_2", nullptr},
-                {"current_hand", nullptr},
-                {"pot", 0},
-                {"community_cards", nlohmann::json::array()},
-                {"dealer_button_position", common::constants::DEFAULT_DEALER_POSITION}
+                {"seat_1", seat_to_json(table.seat_1)},
+                {"seat_2", seat_to_json(table.seat_2)},
+                {"current_hand", hand ? nlohmann::json(hand->id) : nlohmann::json(nullptr)},
+                {"pot", table.pot},
+                {"community_cards", community_cards},
+                {"dealer_button_position", table.dealer_button_position}
             }}
         }}
     };
@@ -214,7 +258,7 @@ void GameSession::sendActionRequest(const std::string& player_id)
     }
 
     // Log action request for timeout tracking
-    player->last_action_timestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    player->last_action_timestamp = common::nowMs();
 
     // Determine possible actions based on current betting state. The
     // amounts advertised here must be ones validateAction will accept,
@@ -258,6 +302,87 @@ void GameSession::sendActionRequest(const std::string& player_id)
     if (session)
     {
         sendJson(session, message);
+    }
+
+    // A disconnected player cannot act; their disconnection grace timer (not
+    // the action timer) governs when they are folded.
+    if (player->connection_status == ConnectionStatus::CONNECTED)
+    {
+        startActionTimer(player_id, hand->id);
+    }
+    else
+    {
+        cancelActionTimer(player_id);
+    }
+}
+
+void GameSession::cancelActionTimer(const std::string& player_id) {
+    // An empty player_id cancels the timer unconditionally (e.g. before
+    // applying a new action or when ending a hand).
+    if (!action_timer_ && action_timeout_player_id_.empty()) return;
+    if (!player_id.empty() && action_timeout_player_id_ != player_id) return;
+
+    boost::system::error_code ec;
+    if (action_timer_) {
+        action_timer_->cancel(ec);
+        action_timer_.reset();
+    }
+    action_timeout_player_id_.clear();
+}
+
+void GameSession::startActionTimer(const std::string& player_id, const std::string& hand_id) {
+    cancelActionTimer();
+    action_timeout_player_id_ = player_id;
+    auto timer = std::make_shared<boost::asio::steady_timer>(ioc_);
+    action_timer_ = timer;
+    timer->expires_after(std::chrono::milliseconds(action_timeout_ms_));
+    std::weak_ptr<GameSession> weak_self = shared_from_this();
+    timer->async_wait([weak_self, timer, player_id, hand_id](const boost::system::error_code& ec) {
+        auto self = weak_self.lock();
+        // Ignore cancellations, destroyed sessions, and superseded timers.
+        if (!self || ec || self->action_timer_ != timer) return;
+        self->action_timer_.reset();
+        self->action_timeout_player_id_.clear();
+
+        const Hand* hand = self->table_manager_.getCurrentHand();
+        if (!hand || hand->id != hand_id || !hand->current_player_to_act ||
+            hand->current_player_to_act->id != player_id) {
+            return;
+        }
+        // Contract: if no action arrives within the action timeout, fold the player.
+        if (self->table_manager_.foldPlayer(player_id)) {
+            common::log::log(common::log::Level::INFO,
+                "Action timeout expired; folded player: " + player_id);
+            self->finalizeAction(player_id, "fold", 0);
+        }
+    });
+}
+
+void GameSession::onGraceTimerExpired(const std::string& player_id) {
+    cancelActionTimer(player_id);
+    if (table_manager_.foldPlayer(player_id)) {
+        common::log::log(common::log::Level::INFO,
+            "Disconnect grace period expired; folded player: " + player_id);
+        finalizeAction(player_id, "fold", 0);
+    }
+}
+
+void GameSession::startNextHandIfReady() {
+    if (table_manager_.getCurrentHand() != nullptr || !table_manager_.isReadyForHand()) {
+        return;
+    }
+    // Do not deal a hand into a seat whose player is disconnected or sitting out.
+    for (const auto& seat : {table_manager_.getTable().seat_1, table_manager_.getTable().seat_2}) {
+        if (!seat || !seat->canAct()) return;
+    }
+    if (table_manager_.startHand()) {
+        common::log::log(common::log::Level::INFO, "Starting next hand");
+        announced_community_cards_ = 0;
+        broadcastHandStarted();
+        const Hand* hand = table_manager_.getCurrentHand();
+        if (hand && hand->current_player_to_act) {
+            sendActionRequest(hand->current_player_to_act->id);
+        }
     }
 }
 
@@ -314,127 +439,118 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
     nlohmann::json updated_stacks = nlohmann::json::object();
     nlohmann::json side_pots_json = nlohmann::json::array();
 
-    // Compute total pot (main + side pots)
-    int total_pot = hand->pot;
-    for (const SidePot& side_pot : hand->side_pots) {
-        total_pot += side_pot.amount;
-    }
-
     // Determine winners (use hand->winners if populated, else compute)
     std::vector<Player*> win_players = hand->winners;
     if (win_players.empty()) {
         win_players = poker::determineWinners(*hand);
     }
+    win_players.erase(
+        std::remove(win_players.begin(), win_players.end(), nullptr),
+        win_players.end());
     // Sort winners by seat (ascending = button order) for consistent odd-chip
     // distribution matching pot.cpp distributePot.
     std::sort(win_players.begin(), win_players.end(),
         [](const Player* a, const Player* b) { return a->seat < b->seat; });
 
-    // Prepare winners array and pot distribution (main pot + side pots)
-    if (!win_players.empty() && total_pot > 0) {
-        // Main pot distribution uses hand->pot (the main pot only);
-        // side pots are distributed separately below, so using
-        // total_pot here would double count the side pot chips.
-        int main_pot = hand->pot;
-        int remainder = main_pot % win_players.size();
-        int share = (main_pot - remainder) / win_players.size();
-        // Compute each winner's hand rank from hole cards + community cards
-        // (guard against evaluate throwing when fewer than 5 cards, e.g. fold-to-win).
-        auto winner_hand_rank = [&](Player* winner) -> std::string {
-            std::vector<Card> all_cards = winner->hole_cards;
-            all_cards.insert(all_cards.end(), hand->community_cards.begin(), hand->community_cards.end());
-            if (all_cards.size() < 5) {
-                return "unknown";
-            }
-            HandRank rank = HandRanking::evaluate(all_cards);
-            return HandRanking::rankToString(rank);
-        };
+    // Compute each winner's hand rank from hole cards + community cards
+    // (guard against evaluate throwing when fewer than 5 cards, e.g. fold-to-win).
+    auto winner_hand_rank = [&](Player* winner) -> std::string {
+        if (!winner) return "unknown";
+        std::vector<Card> all_cards = winner->hole_cards;
+        all_cards.insert(all_cards.end(), hand->community_cards.begin(), hand->community_cards.end());
+        if (all_cards.size() < 5 || all_cards.size() > 7) {
+            return "unknown";
+        }
+        HandRank rank = HandRanking::evaluate(all_cards);
+        return HandRanking::rankToString(rank);
+    };
+
+    // Aggregate each player's amount won across the main pot and all side
+    // pots so every winner appears once in the winners array.
+    std::vector<Player*> winner_order;
+    std::unordered_map<const Player*, int> amount_won;
+    auto record_win = [&](Player* winner, int amount) {
+        if (!winner || amount <= 0) return;
+        if (amount_won.find(winner) == amount_won.end()) {
+            winner_order.push_back(winner);
+        }
+        amount_won[winner] += amount;
+    };
+
+    // Main pot distribution uses hand->pot (the main pot only); side pots are
+    // distributed separately below.
+    const int main_pot = hand->pot;
+    if (!win_players.empty() && main_pot > 0) {
+        const int remainder = main_pot % static_cast<int>(win_players.size());
+        const int share = main_pot / static_cast<int>(win_players.size());
         for (size_t i = 0; i < win_players.size(); ++i) {
             Player* winner = win_players[i];
-            if (!winner) {
-                common::log::log(common::log::Level::WARN, "broadcastHandCompleted: null winner in win_players");
-                continue;
-            }
             int amount = share + (i < static_cast<size_t>(remainder) ? 1 : 0);
-            // Winner entry
-            nlohmann::json winner_json = {
-                {"player_id", winner->id},
-                {"amount_won", amount},
-                {"hand_rank", winner_hand_rank(winner)}
-            };
-            winners.push_back(winner_json);
-            // Pot distribution entry for main pot
-            nlohmann::json dist_json = {
+            if (amount <= 0) continue;
+            record_win(winner, amount);
+            pot_distribution.push_back({
                 {"pot_index", 0},
                 {"winner_id", winner->id},
                 {"amount", amount}
-            };
-            pot_distribution.push_back(dist_json);
-        }
-
-        // Side pot distributions
-        // Build side pots array for explicit side pot information
-        int side_pot_index = 1;
-        for (const SidePot& side_pot : hand->side_pots) {
-            if (side_pot.amount == 0) {
-                side_pot_index++;
-                continue;
-            }
-            std::vector<Player*> eligible_winners;
-            for (Player* winner : win_players) {
-                if (!winner) continue;
-                if (std::find(side_pot.eligible_players.begin(), side_pot.eligible_players.end(), winner) != side_pot.eligible_players.end()) {
-                    eligible_winners.push_back(winner);
-                }
-            }
-            const std::vector<Player*>& recipients = eligible_winners.empty() ? side_pot.eligible_players : eligible_winners;
-            if (recipients.empty()) {
-                side_pot_index++;
-                continue;
-            }
-            int share = side_pot.amount / static_cast<int>(recipients.size());
-            int rem = side_pot.amount % static_cast<int>(recipients.size());
-            // Distribute odd chips to earliest position (lowest seat number)
-            std::vector<Player*> sorted_recipients = recipients;
-            std::sort(sorted_recipients.begin(), sorted_recipients.end(),
-                [](const Player* a, const Player* b) { return a->seat < b->seat; });
-            size_t r_idx = 0;
-            for (Player* recipient : sorted_recipients) {
-                int amount = share + (static_cast<int>(r_idx) < static_cast<int>(rem) ? 1 : 0);
-                if (amount > 0) {
-                    nlohmann::json dist_json = {
-                        {"pot_index", side_pot_index},
-                        {"winner_id", recipient->id},
-                        {"amount", amount}
-                    };
-                    pot_distribution.push_back(dist_json);
-
-                    nlohmann::json winner_json = {
-                        {"player_id", recipient->id},
-                        {"amount_won", amount},
-                        {"hand_rank", winner_hand_rank(recipient)}
-                    };
-                    winners.push_back(winner_json);
-                }
-                r_idx++;
-            }
-            // Add side pot description
-            nlohmann::json side_pot_entry;
-            side_pot_entry["pot_index"] = side_pot_index;
-            side_pot_entry["amount"] = side_pot.amount;
-            // Collect seat positions of eligible players for odd-chip distribution
-            std::vector<int> eligible_seats;
-            for (Player* p : side_pot.eligible_players) {
-                if (p) eligible_seats.push_back(p->seat);
-            }
-            std::sort(eligible_seats.begin(), eligible_seats.end());
-            side_pot_entry["eligible_seats"] = eligible_seats;
-            side_pots_json.push_back(side_pot_entry);
-            side_pot_index++;
+            });
         }
     }
 
-    // Updated stacks (current stack of each player)
+    // Side pot distributions match pot.cpp: each side pot goes to the best
+    // eligible hand(s), with odd chips to the earliest position (lowest seat).
+    int side_pot_index = 1;
+    for (const SidePot& side_pot : hand->side_pots) {
+        if (side_pot.amount <= 0) continue;
+        std::vector<Player*> eligible;
+        for (Player* p : side_pot.eligible_players) {
+            if (p) eligible.push_back(p);
+        }
+        std::vector<Player*> recipients = poker::determineWinnersAmong(*hand, eligible);
+        if (recipients.empty()) {
+            common::log::log(common::log::Level::WARN,
+                "broadcastHandCompleted: side pot with no eligible recipients");
+            continue;
+        }
+        std::sort(recipients.begin(), recipients.end(),
+            [](const Player* a, const Player* b) { return a->seat < b->seat; });
+        const int share = side_pot.amount / static_cast<int>(recipients.size());
+        const int rem = side_pot.amount % static_cast<int>(recipients.size());
+        for (size_t r_idx = 0; r_idx < recipients.size(); ++r_idx) {
+            Player* recipient = recipients[r_idx];
+            int amount = share + (static_cast<int>(r_idx) < rem ? 1 : 0);
+            if (amount <= 0) continue;
+            record_win(recipient, amount);
+            pot_distribution.push_back({
+                {"pot_index", side_pot_index},
+                {"winner_id", recipient->id},
+                {"amount", amount}
+            });
+        }
+
+        // Explicit side pot description
+        nlohmann::json side_pot_entry;
+        side_pot_entry["pot_index"] = side_pot_index;
+        side_pot_entry["amount"] = side_pot.amount;
+        std::vector<int> eligible_seats;
+        for (Player* p : side_pot.eligible_players) {
+            if (p) eligible_seats.push_back(p->seat);
+        }
+        std::sort(eligible_seats.begin(), eligible_seats.end());
+        side_pot_entry["eligible_seats"] = eligible_seats;
+        side_pots_json.push_back(side_pot_entry);
+        ++side_pot_index;
+    }
+
+    for (Player* winner : winner_order) {
+        winners.push_back({
+            {"player_id", winner->id},
+            {"amount_won", amount_won[winner]},
+            {"hand_rank", winner_hand_rank(winner)}
+        });
+    }
+
+    // Updated stacks are the live post-distribution / post-top-up stacks
+    // (endHand has already completed when this is broadcast).
     for (Player* player : hand->players) {
         if (player) {
             updated_stacks[player->id] = player->stack;
@@ -489,7 +605,7 @@ void GameSession::broadcastPlayerReconnected(const std::string& player_id)
     broadcastJson(message);
 }
 
-void GameSession::broadcastCommunityCardsDealt()
+void GameSession::broadcastCommunityCardsDealt(const std::string& round_name, std::size_t card_count)
 {
     const Hand* hand = table_manager_.getCurrentHand();
     if (!hand) {
@@ -498,20 +614,9 @@ void GameSession::broadcastCommunityCardsDealt()
     }
 
     nlohmann::json cards_json = nlohmann::json::array();
-    for (const Card& card : hand->community_cards) {
-        cards_json.push_back(card.toString());
-    }
-
-    // Determine round name from the current betting round (the round whose
-    // cards were just dealt), not last_advanced_round (the round being left).
-    // Preflop advances to the flop, so when the flop cards are dealt the
-    // current round is FLOP and the name must be "flop" per the contract.
-    std::string round_name;
-    switch (hand->current_betting_round) {
-        case BettingRound::FLOP: round_name = "flop"; break;
-        case BettingRound::TURN: round_name = "turn"; break;
-        case BettingRound::RIVER: round_name = "river"; break;
-        default: round_name = "unknown"; break;
+    const std::size_t visible = std::min(card_count, hand->community_cards.size());
+    for (std::size_t i = 0; i < visible; ++i) {
+        cards_json.push_back(hand->community_cards[i].toString());
     }
 
     // Determine next player to act
@@ -527,12 +632,12 @@ void GameSession::broadcastCommunityCardsDealt()
         {"pot", hand->pot},
         {"next_player_to_act", next_player_id}
     };
- 
+
     nlohmann::json message = {
         {"type", "community_cards_dealt"},
         {"payload", payload}
     };
- 
+
     broadcastJson(message);
 }
 
@@ -579,6 +684,10 @@ void GameSession::onDisconnect(std::shared_ptr<WebSocketSession> session)
     {
         return;
     }
+
+    // Let the disconnection grace timer decide when to fold this player;
+    // the action timer must not also fire for them.
+    cancelActionTimer(player_id);
 
     common::log::log(common::log::Level::INFO, "Player disconnected: " + player_id + " (seat: " + std::to_string(player->seat) + " stack: " + std::to_string(player->stack) + ")");
     player_state_manager_.onDisconnect(*player);
@@ -654,10 +763,7 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
                 session_to_player_[session] = provided_player_id;
             }
 
-            // Cancel any disconnection timers
-            connection_manager_.cancelTimers(provided_player_id);
-
-            // Update player state
+            // Update player state (also cancels any disconnection timers)
             player_state_manager_.onReconnect(*player);
 
             common::log::log(common::log::Level::INFO, "Player reconnected: " + provided_player_id);
@@ -674,6 +780,16 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
                 }}
             };
             sendJson(session, response);
+
+            // Resume play: if the reconnected player is due to act, re-issue
+            // their action_request; otherwise deal the next hand if ready.
+            const Hand* hand = table_manager_.getCurrentHand();
+            if (hand && hand->current_player_to_act &&
+                hand->current_player_to_act->id == provided_player_id) {
+                sendActionRequest(provided_player_id);
+            } else {
+                startNextHandIfReady();
+            }
             return;
         }
         // If player not found or not disconnected, fall through to new player logic
@@ -757,21 +873,8 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
     };
     sendJson(session, response);
 
-    // If both seats are now occupied, start a hand
-    if (table_manager_.isReadyForHand())
-    {
-        if (table_manager_.startHand())
-        {
-            common::log::log(common::log::Level::INFO, "Hand started with both players");
-            broadcastHandStarted();
-            // Per contract, send an initial action_request to the first player
-            // to act immediately after the hand starts (and broadcastHandStarted).
-            const Hand* started_hand = table_manager_.getCurrentHand();
-            if (started_hand && started_hand->current_player_to_act) {
-                sendActionRequest(started_hand->current_player_to_act->id);
-            }
-        }
-    }
+    // If both seats are now occupied by active players, start a hand
+    startNextHandIfReady();
 }
 
 void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<WebSocketSession> session)
@@ -787,20 +890,32 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
     }
     std::string hand_id = payload.at("hand_id").get<std::string>();
     std::string action = payload.at("action").get<std::string>();
-    int amount = payload.at("amount").get<int>();
+    const auto& amount_value = payload.at("amount");
+    if (!amount_value.is_number_integer() && !amount_value.is_number_unsigned()) {
+        sendJson(session, createErrorResponse("invalid_amount", "Amount must be an integer"));
+        return;
+    }
+    int64_t amount_raw = 0;
+    try {
+        amount_raw = amount_value.get<int64_t>();
+    } catch (const nlohmann::json::exception&) {
+        sendJson(session, createErrorResponse("invalid_amount", "Amount out of range"));
+        return;
+    }
 
     if (action != "fold" && action != "call" && action != "raise") {
         sendJson(session, createErrorResponse("invalid_action", "Action must be fold, call, or raise"));
         return;
     }
-    if (amount < 0) {
+    if (amount_raw < 0) {
         sendJson(session, createErrorResponse("invalid_amount", "Amount cannot be negative"));
         return;
     }
-    if (amount > common::constants::STARTING_STACK * common::constants::MAX_AMOUNT_MULTIPLIER) {
+    if (amount_raw > common::constants::MAX_BET) {
         sendJson(session, createErrorResponse("invalid_amount", "Amount exceeds maximum allowed"));
         return;
     }
+    int amount = static_cast<int>(amount_raw);
 
     // Get player_id from session
     std::string player_id;
@@ -832,44 +947,54 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
         return;
     }
 
+    // The player has acted: stop their action timeout before advancing.
+    cancelActionTimer(player_id);
+
     common::log::log(common::log::Level::INFO, "Action processed: " + action + " by player: " + player_id + " amount: " + std::to_string(amount) + " hand_id: " + hand_id);
 
-    // Action succeeded, broadcast action_applied
+    finalizeAction(player_id, action, amount);
+}
+
+void GameSession::finalizeAction(const std::string& player_id, const std::string& action, int amount)
+{
+    // Broadcast the action that was applied (including a timeout/disconnect fold)
     broadcastActionApplied(player_id, action, amount);
 
-    // Get current hand again after processing action
     const Hand* hand_after = table_manager_.getCurrentHand();
+    if (!hand_after) return;
 
-    // Check if betting round advanced and broadcast community cards dealt.
-    // Only broadcast when the previous round had cards just dealt, i.e.,
-    // last_advanced_round ∈ {PREFLOP, FLOP, TURN}. Broadcasting on river→showdown
-    // (no cards dealt) or showdown would mislabel/misbroadcast.
-    bool cards_dealt = false;
-    if (hand_after &&
-        (hand_after->last_advanced_round == BettingRound::PREFLOP ||
-         hand_after->last_advanced_round == BettingRound::FLOP ||
-         hand_after->last_advanced_round == BettingRound::TURN)) {
-        cards_dealt = true;
+    // Announce each street as its cards appear (covers a normal round advance
+    // as well as an all-in runout that deals multiple streets in one action).
+    const std::size_t cards_now = hand_after->community_cards.size();
+    if (cards_now >= 3 && announced_community_cards_ < 3) {
+        broadcastCommunityCardsDealt("flop", 3);
+        announced_community_cards_ = 3;
     }
-    if (hand_after && cards_dealt) {
-        broadcastCommunityCardsDealt();
+    if (cards_now >= 4 && announced_community_cards_ < 4) {
+        broadcastCommunityCardsDealt("turn", 4);
+        announced_community_cards_ = 4;
+    }
+    if (cards_now >= 5 && announced_community_cards_ < 5) {
+        broadcastCommunityCardsDealt("river", 5);
+        announced_community_cards_ = 5;
     }
 
     // Send action request to next player if hand not completed
-    if (hand_after && !poker::isHandComplete(*hand_after) && hand_after->current_player_to_act)
+    if (!poker::isHandComplete(*hand_after) && hand_after->current_player_to_act)
     {
         sendActionRequest(hand_after->current_player_to_act->id);
+        return;
     }
 
-    // Check if hand is complete and distribute pot before broadcasting
-    if (hand_after && poker::isHandComplete(*hand_after)) {
-        common::log::log(common::log::Level::INFO, "Hand completed: " + hand_after->id);
-        // Compute side pots on hand copy so they are available for broadcast
-        Hand hand_copy = *hand_after;
-        poker::calculateSidePots(hand_copy);
-        table_manager_.endHand();
-        broadcastHandCompleted(&hand_copy);
-    }
+    // Hand is complete: snapshot side pots, distribute the pot, broadcast,
+    // and deal the next hand when both players can act.
+    common::log::log(common::log::Level::INFO, "Hand completed: " + hand_after->id);
+    Hand hand_copy = *hand_after;
+    poker::calculateSidePots(hand_copy);
+    cancelActionTimer();
+    table_manager_.endHand();
+    broadcastHandCompleted(&hand_copy);
+    startNextHandIfReady();
 }
 
 void GameSession::handlePing(std::shared_ptr<WebSocketSession> session)
@@ -910,6 +1035,13 @@ void GameSession::handleTopUp(const nlohmann::json& payload, std::shared_ptr<Web
     if (!player)
     {
         sendJson(session, createErrorResponse("player_not_found", "Player not seated at table"));
+        return;
+    }
+
+    // Top-ups are only allowed between hands (spec Edge Cases).
+    if (table_manager_.getCurrentHand() != nullptr)
+    {
+        sendJson(session, createErrorResponse("top_up_during_hand", "Cannot top up during an active hand"));
         return;
     }
 

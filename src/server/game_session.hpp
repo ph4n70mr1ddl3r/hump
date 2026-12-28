@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <mutex>
 #include <boost/asio.hpp>
+#include <boost/asio/steady_timer.hpp>
 
 namespace beast = boost::beast;
 namespace websocket = beast::websocket;
@@ -17,8 +18,11 @@ using tcp = net::ip::tcp;
 
 class GameSession : public std::enable_shared_from_this<GameSession> {
 public:
-    GameSession(boost::asio::io_context& ioc, int action_timeout_ms = 30000, int disconnect_grace_time_ms = 30000, int removal_timeout_ms = 60000);
-    virtual ~GameSession() = default;
+    GameSession(boost::asio::io_context& ioc,
+                int action_timeout_ms = common::constants::ACTION_TIMEOUT_MS,
+                int disconnect_grace_time_ms = common::constants::DISCONNECT_GRACE_TIME_MS,
+                int removal_timeout_ms = common::constants::REMOVAL_TIMEOUT_MS);
+    virtual ~GameSession();
 
     // Handle incoming message from a WebSocket connection
     void handleMessage(const std::string& message, std::shared_ptr<WebSocketSession> session);
@@ -58,10 +62,13 @@ private:
     int disconnect_grace_time_ms_;
     int removal_timeout_ms_;
 
-    // Disconnection handling
+    // Disconnection and timeout handling
     boost::asio::io_context& ioc_;
     ConnectionManager connection_manager_;
     PlayerStateManager player_state_manager_;
+    std::shared_ptr<boost::asio::steady_timer> action_timer_;
+    std::string action_timeout_player_id_;
+    std::size_t announced_community_cards_ = 0;
 
     // Generate a unique player ID for new connections
     std::string generatePlayerId();
@@ -84,8 +91,21 @@ private:
     // Broadcast player_reconnected message
     void broadcastPlayerReconnected(const std::string& player_id);
 
-    // Broadcast community_cards_dealt message
-    void broadcastCommunityCardsDealt();
+    // Broadcast community_cards_dealt for the first card_count community cards
+    void broadcastCommunityCardsDealt(const std::string& round_name, std::size_t card_count);
+
+    // Complete the post-action notification/hand-advancement flow
+    void finalizeAction(const std::string& player_id, const std::string& action, int amount);
+
+    // Enforce the advertised per-action timeout by folding the actor on expiry
+    void startActionTimer(const std::string& player_id, const std::string& hand_id);
+    void cancelActionTimer(const std::string& player_id = "");
+
+    // Called when a disconnected player's grace period expires
+    void onGraceTimerExpired(const std::string& player_id);
+
+    // Start a new hand when both seats are occupied by active players
+    void startNextHandIfReady();
 
     nlohmann::json createErrorResponse(const std::string& code, const std::string& message) const;
 };

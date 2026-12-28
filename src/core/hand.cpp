@@ -3,6 +3,7 @@
 #include "hand_ranking.hpp"
 #include "pot.hpp"
 #include "../common/constants.hpp"
+#include "../common/time.hpp"
 #include "../common/uuid.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -26,6 +27,7 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
     hand.pot = 0;
     hand.side_pots.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
+    hand.last_advanced_round = BettingRound::SHOWDOWN;
     hand.current_player_to_act = small_blind;
     // Minimum raise-to preflop is one big blind above the posted big blind.
     hand.min_raise = common::constants::BIG_BLIND * 2;
@@ -285,7 +287,7 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     history_entry.player = player;
     history_entry.action = action;
     history_entry.amount = amount;
-    history_entry.timestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    history_entry.timestamp = common::nowMs();
     hand.history.push_back(history_entry);
 
     // Move to next player (simplified)
@@ -338,40 +340,40 @@ bool isHandComplete(const Hand& hand) {
 }
 
 std::vector<Player*> determineWinners(const Hand& hand) {
-    std::vector<Player*> winners;
-    if (hand.players.empty()) return winners;
-
-    // Count active (non-folded) players
     std::vector<Player*> active_players;
     for (size_t i = 0; i < hand.players.size(); ++i) {
-        if (i >= hand.folded.size() || !hand.folded[i]) {
-            active_players.push_back(hand.players[i]);
-        }
+        if (!hand.players[i]) continue;
+        if (i < hand.folded.size() && hand.folded[i]) continue;
+        active_players.push_back(hand.players[i]);
     }
+    return determineWinnersAmong(hand, active_players);
+}
 
-    // If no active player remains (everyone folded), there is no winner;
-    // guard against indexing into the empty evaluations vector below.
-    if (active_players.empty()) {
+std::vector<Player*> determineWinnersAmong(const Hand& hand, const std::vector<Player*>& candidates) {
+    std::vector<Player*> winners;
+    std::vector<Player*> players;
+    for (Player* candidate : candidates) {
+        if (candidate) players.push_back(candidate);
+    }
+    if (players.empty()) return winners;
+
+    // If only one candidate remains, they win
+    if (players.size() == 1) {
+        winners.push_back(players[0]);
         return winners;
     }
 
-    // If only one active player, they win
-    if (active_players.size() == 1) {
-        winners.push_back(active_players[0]);
-        return winners;
-    }
-
-    // Evaluate each active player's hand (hole cards + community cards)
+    // Evaluate each candidate's hand (hole cards + community cards)
     // Guard against <5 cards (e.g. hand ending prematurely before river) to
     // avoid throwing std::invalid_argument, per review Finding 5.
     std::vector<std::pair<Player*, HandRank>> evaluations;
     std::vector<std::vector<Card>> all_cards_list;
-    for (auto player : active_players) {
+    for (auto player : players) {
         std::vector<Card> all_cards = player->hole_cards;
         all_cards.insert(all_cards.end(), hand.community_cards.begin(), hand.community_cards.end());
         HandRank rank;
-        if (all_cards.size() < 5) {
-            rank = HandRank::HIGH_CARD; // treat as high card when insufficient cards
+        if (all_cards.size() < 5 || all_cards.size() > 7) {
+            rank = HandRank::HIGH_CARD; // treat as high card when card count is not 5-7
         } else {
             rank = HandRanking::evaluate(all_cards);
         }
@@ -403,7 +405,8 @@ std::vector<Player*> determineWinners(const Hand& hand) {
     for (size_t i = 0; i < evaluations.size(); ++i) {
         if (evaluations[i].second == best_rank) {
             bool hands_equal = false;
-            if (all_cards_list[i].size() < 5 || best_cards.size() < 5) {
+            if (all_cards_list[i].size() < 5 || all_cards_list[i].size() > 7 ||
+                best_cards.size() < 5 || best_cards.size() > 7) {
                 // Not enough cards for comparison; treat as equal
                 hands_equal = true;
             } else {
@@ -433,6 +436,7 @@ void resetHand(Hand& hand) {
     hand.folded.clear();
     hand.has_acted.clear();
     hand.current_betting_round = BettingRound::PREFLOP;
+    hand.last_advanced_round = BettingRound::SHOWDOWN;
     hand.current_player_to_act = nullptr;
     hand.min_raise = common::constants::BIG_BLIND * 2;
     hand.history.clear();

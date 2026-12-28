@@ -177,3 +177,20 @@ TEST(PlayerActionTest, PostflopActionStartsWithBigBlindInHeadsUp) {
     EXPECT_EQ(f.hand.current_betting_round, BettingRound::TURN);
     EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
 }
+
+TEST(PlayerActionTest, AllInRaiseWaitsForOpponentBeforeRunningOutBoard) {
+    RaiseFixture f;
+    // SB shoves all-in (398 remaining on top of the 2-chip small blind).
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 398));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::PREFLOP);
+    EXPECT_EQ(f.hand.current_player_to_act, &f.bb);
+    EXPECT_TRUE(f.hand.community_cards.empty())
+        << "Board must not run out while the opponent still owes a response";
+
+    // BB calls the all-in (396 remaining after the 4-chip big blind). Both
+    // players are now all-in and the board runs out to showdown.
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "call", 396));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::SHOWDOWN);
+    EXPECT_EQ(f.hand.current_player_to_act, nullptr);
+    EXPECT_EQ(f.hand.community_cards.size(), 5u);
+}
