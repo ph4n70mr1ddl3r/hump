@@ -845,9 +845,10 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
     // last_advanced_round ∈ {PREFLOP, FLOP, TURN}. Broadcasting on river→showdown
     // (no cards dealt) or showdown would mislabel/misbroadcast.
     bool cards_dealt = false;
-    if (hand_after && hand_after->last_advanced_round == BettingRound::PREFLOP ||
-       hand_after->last_advanced_round == BettingRound::FLOP ||
-       hand_after->last_advanced_round == BettingRound::TURN) {
+    if (hand_after &&
+        (hand_after->last_advanced_round == BettingRound::PREFLOP ||
+         hand_after->last_advanced_round == BettingRound::FLOP ||
+         hand_after->last_advanced_round == BettingRound::TURN)) {
         cards_dealt = true;
     }
     if (hand_after && cards_dealt) {

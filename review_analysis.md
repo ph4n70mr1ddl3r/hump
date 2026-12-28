@@ -158,6 +158,14 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 ### Finding 8: Boost Asio environment breakage (pre-existing)
 - Server/client targets fail to build due to missing Boost.Asio headers in `/tmp/opencode/boost-prefix` (only asio.hpp, beast.hpp, steady_timer.hpp present). Not a code issue; core targets build fine. Out of scope for this change.
 
+## Follow-up Findings & Fixes (Latest Pass)
+
+### Finding 10: Operator-precedence null-deref risk in `handleAction`
+- `game_session.cpp::handleAction()` computed the `cards_dealt` flag with `if (hand_after && hand_after->last_advanced_round == BettingRound::PREFLOP || hand_after->last_advanced_round == BettingRound::FLOP || ...)`. Because `&&` binds tighter than `||`, a null `hand_after` short-circuits only the first operand and then dereferences `hand_after->last_advanced_round` in the remaining `||` branches — undefined behavior/crash. Fixed by parenthesizing: `if (hand_after && (last==PREFLOP || last==FLOP || last==TURN))`. `broadcastCommunityCardsDealt()`'s own null guard is now reached safely instead of being bypassed by UB.
+
+### Finding 11: `--removal-timeout` parsed as milliseconds instead of seconds
+- README, quickstart, `--help` text, and spec all document `--removal-timeout` in **seconds** (default 60), but `src/server/main.cpp` parsed the value directly as milliseconds and rejected anything `< 1000`, so the documented invocation `./poker_server --ample-time 30 --removal-timeout 60` failed at startup ("Removal timeout must be at least 1000 ms"). Fixed to parse seconds and multiply by 1000, mirroring the existing `--ample-time` handling, with a ≥1 second validation. All documented CLI examples now work as written.
+
 ## Overall Assessment
 
 ## Conclusion

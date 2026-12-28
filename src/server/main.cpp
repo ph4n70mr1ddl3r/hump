@@ -53,11 +53,12 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--removal-timeout" && i + 1 < argc) {
             try {
-                removal_timeout_ms = std::stoi(argv[++i]);
-                if (removal_timeout_ms < 1000) {
-                    std::cerr << "Removal timeout must be at least 1000 ms\n";
+                int removal_timeout_s = std::stoi(argv[++i]);
+                if (removal_timeout_s < 1) {
+                    std::cerr << "Removal timeout must be at least 1 second\n";
                     return 1;
                 }
+                removal_timeout_ms = removal_timeout_s * 1000;
             } catch (const std::exception& e) {
                 std::cerr << "Invalid removal timeout value: " << argv[i] << "\n";
                 return 1;
