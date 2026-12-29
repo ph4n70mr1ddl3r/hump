@@ -10,7 +10,7 @@ TEST(WelcomeMessageTest, ValidWelcomeMessageStructure) {
             {"player_id", "player123"},
             {"table", {
                 {"seat_1", {{"player_id", "seat1_uuid"}, {"stack", 400}, {"connected", true}}},
-                {"seat_2", {{"player_id", "seat2_uuid"}, {"stack", 400}, {"connected", true}}},
+                {"seat_2", nullptr},
                 {"current_hand", nullptr},
                 {"pot", 0},
                 {"community_cards", nlohmann::json::array()},
@@ -28,7 +28,7 @@ TEST(WelcomeMessageTest, ValidWelcomeMessageStructure) {
     // Validate table structure
     const auto& table = welcome["payload"]["table"];
     EXPECT_TRUE(table["seat_1"].is_object());
-    EXPECT_TRUE(table["seat_2"].is_object());
+    EXPECT_TRUE(table["seat_2"].is_null());
     EXPECT_TRUE(table["current_hand"].is_null());
     EXPECT_TRUE(table["pot"].is_number_integer());
     EXPECT_TRUE(table["community_cards"].is_array());
@@ -40,11 +40,6 @@ TEST(WelcomeMessageTest, ValidWelcomeMessageStructure) {
     EXPECT_TRUE(seat1["player_id"].is_string());
     EXPECT_TRUE(seat1["stack"].is_number_integer());
     EXPECT_TRUE(seat1["connected"].is_boolean());
-
-    const auto& seat2 = table["seat_2"];
-    EXPECT_TRUE(seat2["player_id"].is_string());
-    EXPECT_TRUE(seat2["stack"].is_number_integer());
-    EXPECT_TRUE(seat2["connected"].is_boolean());
 }
 
 TEST(WelcomeMessageTest, SerializationRoundTrip) {

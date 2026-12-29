@@ -7,9 +7,11 @@
 #include "../common/logging.hpp"
 #include "../common/time.hpp"
 #include "../core/hand.hpp"
+#include "../core/pot.hpp"
 #include <algorithm>
 #include <boost/beast.hpp>
 #include <iostream>
+#include <limits>
 
 namespace beast = boost::beast;
 
@@ -69,17 +71,17 @@ void GameSession::handleMessage(const std::string& message, std::shared_ptr<WebS
     {
         if (!json.is_object())
         {
-            sendJson(session, createErrorResponse("invalid_json", "Message must be a JSON object"));
+            sendJson(session, createErrorResponse("invalid_message", "Message must be a JSON object"));
             return;
         }
         if (!json.contains("type"))
         {
-            sendJson(session, createErrorResponse("invalid_json", "Missing 'type' field"));
+            sendJson(session, createErrorResponse("invalid_message", "Missing 'type' field"));
             return;
         }
         if (!json.contains("payload"))
         {
-            sendJson(session, createErrorResponse("invalid_json", "Missing 'payload' field"));
+            sendJson(session, createErrorResponse("invalid_message", "Missing 'payload' field"));
             return;
         }
         std::string type = json.at("type").get<std::string>();
@@ -447,10 +449,13 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
     win_players.erase(
         std::remove(win_players.begin(), win_players.end(), nullptr),
         win_players.end());
-    // Sort winners by seat (ascending = button order) for consistent odd-chip
-    // distribution matching pot.cpp distributePot.
+    // Sort winners in button order for consistent odd-chip distribution
+    // matching pot.cpp distributePot.
     std::sort(win_players.begin(), win_players.end(),
-        [](const Player* a, const Player* b) { return a->seat < b->seat; });
+        [hand](const Player* a, const Player* b) {
+            return pot::buttonOrderPosition(*hand, a->seat) <
+                   pot::buttonOrderPosition(*hand, b->seat);
+        });
 
     // Compute each winner's hand rank from hole cards + community cards
     // (guard against evaluate throwing when fewer than 5 cards, e.g. fold-to-win).
@@ -512,7 +517,10 @@ void GameSession::broadcastHandCompleted(const Hand* hand_override)
             continue;
         }
         std::sort(recipients.begin(), recipients.end(),
-            [](const Player* a, const Player* b) { return a->seat < b->seat; });
+            [hand](const Player* a, const Player* b) {
+                return pot::buttonOrderPosition(*hand, a->seat) <
+                       pot::buttonOrderPosition(*hand, b->seat);
+            });
         const int share = side_pot.amount / static_cast<int>(recipients.size());
         const int rem = side_pot.amount % static_cast<int>(recipients.size());
         for (size_t r_idx = 0; r_idx < recipients.size(); ++r_idx) {
@@ -911,8 +919,8 @@ void GameSession::handleAction(const nlohmann::json& payload, std::shared_ptr<We
         sendJson(session, createErrorResponse("invalid_amount", "Amount cannot be negative"));
         return;
     }
-    if (amount_raw > common::constants::MAX_BET) {
-        sendJson(session, createErrorResponse("invalid_amount", "Amount exceeds maximum allowed"));
+    if (amount_raw > static_cast<int64_t>(std::numeric_limits<int>::max())) {
+        sendJson(session, createErrorResponse("invalid_amount", "Amount out of range"));
         return;
     }
     int amount = static_cast<int>(amount_raw);
@@ -991,6 +999,10 @@ void GameSession::finalizeAction(const std::string& player_id, const std::string
     common::log::log(common::log::Level::INFO, "Hand completed: " + hand_after->id);
     Hand hand_copy = *hand_after;
     poker::calculateSidePots(hand_copy);
+    // endHand rotates the dealer button; snapshot the table first so the
+    // completed hand's broadcast still uses this hand's dealer position.
+    Table table_snapshot = table_manager_.getTable();
+    hand_copy.table = &table_snapshot;
     cancelActionTimer();
     table_manager_.endHand();
     broadcastHandCompleted(&hand_copy);

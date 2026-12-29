@@ -34,3 +34,8 @@ gtest_discover_tests(chip_leak_test)
 add_executable(performance_test performance_test.cpp)
 target_link_libraries(performance_test gtest_main client_lib server_lib common core)
 gtest_discover_tests(performance_test)
+
+# server_protocol_test
+add_executable(server_protocol_test server_protocol_test.cpp)
+target_link_libraries(server_protocol_test gtest_main server_lib common core)
+gtest_discover_tests(server_protocol_test)

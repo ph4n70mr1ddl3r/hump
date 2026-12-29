@@ -20,7 +20,7 @@ struct Player {
     int seat; // which seat at the table
     std::vector<Card> hole_cards; // exactly 2 cards when in a hand
     ConnectionStatus connection_status;
-    uint64_t last_action_timestamp; // milliseconds since epoch
+    uint64_t last_action_timestamp; // milliseconds since epoch; last action_request sent
     std::optional<uint64_t> disconnected_at; // milliseconds since epoch (nullable)
     bool is_sitting_out; // true if player has been folded due to timeout
 

@@ -66,3 +66,8 @@ gtest_discover_tests(action_request_options_test)
 add_executable(action_request_short_allin_raise_test action_request_short_allin_raise_test.cpp)
 target_link_libraries(action_request_short_allin_raise_test gtest_main server_lib common core)
 gtest_discover_tests(action_request_short_allin_raise_test)
+
+# server_check_bug_test
+add_executable(server_check_bug_test check_bug_test.cpp)
+target_link_libraries(server_check_bug_test gtest_main server_lib common core)
+gtest_discover_tests(server_check_bug_test)

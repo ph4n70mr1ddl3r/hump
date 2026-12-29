@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <optional>
 #include "core/hand.hpp"
 #include "core/deck.hpp"
@@ -7,6 +8,11 @@
 #include "server/player_action.hpp"
 
 namespace {
+
+bool offers(const player_action::ActionRequestOptions& opts, const std::string& action) {
+    return std::find(opts.possible_actions.begin(), opts.possible_actions.end(), action) !=
+           opts.possible_actions.end();
+}
 
 struct RaiseFixture {
     Player sb{"sb", "SB", 400, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
@@ -193,4 +199,59 @@ TEST(PlayerActionTest, AllInRaiseWaitsForOpponentBeforeRunningOutBoard) {
     EXPECT_EQ(f.hand.current_betting_round, BettingRound::SHOWDOWN);
     EXPECT_EQ(f.hand.current_player_to_act, nullptr);
     EXPECT_EQ(f.hand.community_cards.size(), 5u);
+}
+
+TEST(PlayerActionTest, ShortAllInRaiseDoesNotReopenBettingForPlayerWhoActed) {
+    RaiseFixture f;
+    // SB raises to a total bet of 20 (18 more on top of the 2-chip blind).
+    // Current max is 4, raise size is 16, so the next minimum raise-to is 36.
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 18));
+    ASSERT_EQ(f.hand.player_bets[0], 20);
+    ASSERT_EQ(f.hand.min_raise, 36);
+    ASSERT_TRUE(f.hand.has_acted[0]);
+
+    // BB is short-stacked: putting in the whole remaining 26 (32 needed to
+    // reach the minimum raise-to) is a short all-in raise to a total of 30.
+    f.bb.stack = 26;
+    f.hand.current_player_to_act = &f.bb;
+    ASSERT_TRUE(player_action::validateAction(f.hand, f.bb, "raise", 26));
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "raise", 26));
+    ASSERT_EQ(f.hand.player_bets[1], 30);
+    ASSERT_EQ(f.bb.stack, 0);
+    EXPECT_EQ(f.hand.min_raise, 36);
+
+    // The short all-in raise does not reopen the action for SB, who already
+    // acted at this bet level: SB may call or fold, but not raise.
+    EXPECT_TRUE(f.hand.has_acted[0]);
+    auto opts = player_action::computeActionOptions(f.hand, f.sb);
+    EXPECT_TRUE(offers(opts, "fold"));
+    EXPECT_TRUE(offers(opts, "call"));
+    EXPECT_FALSE(offers(opts, "raise"));
+    EXPECT_EQ(opts.call_amount, 10);
+    EXPECT_FALSE(player_action::validateAction(f.hand, f.sb, "raise", 16))
+        << "A short all-in raise must not reopen betting for a player who acted";
+    EXPECT_TRUE(player_action::validateAction(f.hand, f.sb, "call", 10));
+
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "call", 10));
+    EXPECT_EQ(f.hand.current_betting_round, BettingRound::SHOWDOWN);
+    EXPECT_EQ(f.hand.current_player_to_act, nullptr);
+}
+
+TEST(PlayerActionTest, FullRaiseReopensBettingForPlayerWhoActed) {
+    RaiseFixture f;
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.sb, "raise", 18));
+    ASSERT_EQ(f.hand.player_bets[0], 20);
+    ASSERT_EQ(f.hand.min_raise, 36);
+
+    // BB makes a full re-raise to a total of 50 (>= min-raise total 36).
+    ASSERT_TRUE(player_action::applyAction(f.hand, f.bb, "raise", 46));
+    ASSERT_EQ(f.hand.player_bets[1], 50);
+    EXPECT_EQ(f.hand.min_raise, 80); // 50 + (50 - 20)
+    EXPECT_FALSE(f.hand.has_acted[0]) << "A full raise reopens the action";
+
+    auto opts = player_action::computeActionOptions(f.hand, f.sb);
+    EXPECT_TRUE(offers(opts, "raise"));
+    EXPECT_EQ(opts.min_raise, 60); // 80 total - 20 already bet
+    EXPECT_TRUE(player_action::validateAction(f.hand, f.sb, "raise", 60));
+    EXPECT_FALSE(player_action::validateAction(f.hand, f.sb, "raise", 59));
 }

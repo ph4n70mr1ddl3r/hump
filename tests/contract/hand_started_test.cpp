@@ -9,14 +9,14 @@ TEST(HandStartedMessageTest, ValidHandStartedMessageStructure) {
         {"payload", {
             {"hand_id", "hand123"},
             {"players", nlohmann::json::array({
-                {{"player_id", "player1"}, {"stack", 400}, {"hole_cards", {"Ah", "Kd"}}},
-                {{"player_id", "player2"}, {"stack", 400}, {"hole_cards", {"Qs", "Jc"}}}
+                {{"player_id", "player1"}, {"stack", 398}, {"hole_cards", {"Ah", "Kd"}}},
+                {{"player_id", "player2"}, {"stack", 396}, {"hole_cards", nlohmann::json::array()}}
             })},
             {"small_blind", 2},
             {"big_blind", 4},
             {"dealer_position", 0},
             {"current_player_to_act", "player1"},
-            {"min_raise", 4}
+            {"min_raise", 8}
         }}
     };
 
@@ -47,7 +47,8 @@ TEST(HandStartedMessageTest, ValidHandStartedMessageStructure) {
     EXPECT_TRUE(player2["player_id"].is_string());
     EXPECT_TRUE(player2["stack"].is_number_integer());
     EXPECT_TRUE(player2["hole_cards"].is_array());
-    EXPECT_EQ(player2["hole_cards"].size(), 2);
+    EXPECT_TRUE(player2["hole_cards"].empty())
+        << "Opponent hole cards must not be disclosed to the recipient";
 }
 
 TEST(HandStartedMessageTest, SerializationRoundTrip) {

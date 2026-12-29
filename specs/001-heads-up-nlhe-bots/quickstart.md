@@ -36,6 +36,12 @@ This will produce two executables (relative to the build directory):
 - `./src/server/poker_server`
 - `./src/client/poker_bot`
 
+If Boost headers live in a non-standard prefix, point CMake at the directory containing `boost/beast.hpp`:
+
+```bash
+cmake -DCMAKE_BUILD_TYPE=Release -DBOOST_INCLUDE_DIR=/path/to/boost/include ..
+```
+
 ## Running the Server
 
 ```bash
@@ -48,6 +54,7 @@ Options:
 - `--removal-timeout`: time after which disconnected players are removed in seconds (default 60)
 - `--action-timeout`: per-action timeout in milliseconds (default 30000)
 - `--disconnect-grace-time`: alias for setting the grace period directly in milliseconds
+- `--help`: print usage and defaults
 
 The server will wait for two clients to connect.
 

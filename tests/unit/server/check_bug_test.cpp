@@ -6,7 +6,7 @@
 // Bug hunt: validateAction should allow check (amount=0) when player already has highest bet
 // i.e., when required_call = max_bet - player_current_bet <= 0
 
-TEST(CheckBugHunt, CheckWhenPlayerHasHighestBet) {
+TEST(ServerCheckBugHunt, CheckWhenPlayerHasHighestBet) {
     // Player1 has bet 4, Player2 (current) has bet 6
     // Player2 has already put in more than Player1, so Player2 can check
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
@@ -29,7 +29,7 @@ TEST(CheckBugHunt, CheckWhenPlayerHasHighestBet) {
     EXPECT_TRUE(result) << "Player should be able to check when they already have the highest bet";
 }
 
-TEST(CheckBugHunt, CheckWhenBetsEqual) {
+TEST(ServerCheckBugHunt, CheckWhenBetsEqual) {
     // Both players have bet 4 (equal highest)
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
@@ -49,7 +49,7 @@ TEST(CheckBugHunt, CheckWhenBetsEqual) {
     EXPECT_TRUE(result) << "Player should be able to check when facing no additional bet";
 }
 
-TEST(CheckBugHunt, CallFailsWhenFacingBet) {
+TEST(ServerCheckBugHunt, CallFailsWhenFacingBet) {
     // Player1 has bet 4, Player2 (current) has bet 2
     // Player2 needs to call 2 to match Player1's bet
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
@@ -74,7 +74,7 @@ TEST(CheckBugHunt, CallFailsWhenFacingBet) {
     EXPECT_TRUE(result_correct) << "Player should be able to call the required amount";
 }
 
-TEST(CheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
+TEST(ServerCheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
     // Player1 has bet 4, Player2 (current) has bet 2
     // Player2 needs to call 2 to match Player1's bet
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
@@ -99,7 +99,7 @@ TEST(CheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
     EXPECT_FALSE(result_zero) << "Player should NOT be able to check when facing a bet";
 }
 
-TEST(CheckBugHunt, RaiseStillWorksWhenPlayerHasHighestBet) {
+TEST(ServerCheckBugHunt, RaiseStillWorksWhenPlayerHasHighestBet) {
     // Player1 has bet 4, Player2 (current) has bet 6
     // Player2 can raise even though they already have the highest bet
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};

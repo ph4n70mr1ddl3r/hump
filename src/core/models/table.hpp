@@ -31,7 +31,7 @@ struct Table {
     int pot; // total chips in main pot
     std::vector<SidePot> side_pots;
     std::vector<Card> community_cards; // 0-5 cards
-    int dealer_button_position; // 0 or 1
+    int dealer_button_position; // 0 = SEAT_1 (button/SB), 1 = SEAT_2
     TableState state;
 
     [[nodiscard]] bool isValid() const {

@@ -13,8 +13,8 @@ Represents a single heads‑up poker table.
 - `pot`: total chips in the main pot (integer)
 - `side_pots`: list of side pots (if any)
 - `community_cards`: array of 0–5 cards (string representation, e.g., "Ah" for Ace of hearts)
-- `dealer_button_position`: which seat is the dealer (0 or 1)
-- `state`: enum { WAITING_FOR_PLAYERS, HAND_IN_PROGRESS, HAND_COMPLETE }
+- `dealer_button_position`: which seat holds the dealer button (0 = seat_1, 1 = seat_2; rotates after each hand)
+- `state`: enum { WAITING_FOR_PLAYERS, HAND_IN_PROGRESS, HAND_COMPLETE } (`HAND_COMPLETE` is retained in the enum but the server transitions directly from `HAND_IN_PROGRESS` back to `WAITING_FOR_PLAYERS` once a hand is settled)
 
 **Validation**:
 - Exactly two seats.
@@ -30,10 +30,10 @@ Represents a connected client.
 - `stack`: current chip count (integer)
 - `seat`: which seat at the table (0 or 1)
 - `hole_cards`: array of exactly 2 cards (string representation) when in a hand
-- `connection_status`: enum { CONNECTED, DISCONNECTED, RECONNECTING }
-- `last_action_timestamp`: last time the player acted (for timeout detection)
-- `disconnected_at`: timestamp when connection lost (nullable)
-- `is_sitting_out`: boolean (true if player has been folded due to timeout)
+- `connection_status`: enum { CONNECTED, DISCONNECTED, RECONNECTING } (the server currently uses `CONNECTED` and `DISCONNECTED`; `RECONNECTING` is reserved)
+- `last_action_timestamp`: last time an `action_request` was sent to the player (UNIX epoch milliseconds)
+- `disconnected_at`: timestamp when connection lost (nullable, UNIX epoch milliseconds)
+- `is_sitting_out`: boolean (true after the disconnect grace period expires; the player is folded and sat out while remaining `DISCONNECTED` until removal)
 
 **Validation**:
 - Stack cannot be negative.
@@ -45,23 +45,27 @@ Represents a single poker hand from deal to showdown.
 
 **Fields**:
 - `id`: unique identifier (UUID or integer)
-- `table_id`: reference to the Table
+- `table`: reference to the Table (`table_id` in the logical model)
 - `players`: list of Player references participating in the hand
-- `deck`: reference to Deck (shuffled)
+- `deck`: shuffled copy of the Deck used for the hand
 - `community_cards`: array of 0–5 cards (copied to Table for convenience)
 - `pot`: total chips in the main pot (copied from Table)
 - `side_pots`: list of side pots (copied from Table)
+- `player_bets`: chips contributed by each player (aligned with `players`); tracks the current betting round in a live server hand and resets when a round completes, while side-pot calculation reads it as each player's contribution
+- `folded`: whether each player has folded (aligned with `players`)
+- `has_acted`: whether each player has acted at the current bet level (aligned with `players`); reset when a round advances or a full raise reopens action, but not by a short all-in raise
 - `current_betting_round`: enum { PREFLOP, FLOP, TURN, RIVER, SHOWDOWN }
-- `current_player_to_act`: reference to Player whose turn it is
-- `min_raise`: minimum raise amount (based on previous bet/raise)
-- `history`: list of actions (player, action, amount, timestamp)
-- `winners`: list of Player references who won (populated at showdown)
-- `completed_at`: timestamp when hand finished
+- `last_advanced_round`: betting round most recently left by a round advance, or `SHOWDOWN` when the hand ended directly (fold-to-win / all-in runout) or no round has advanced yet
+- `current_player_to_act`: reference to Player whose turn it is (`nullptr` when no one is to act)
+- `min_raise`: minimum total bet a raise must reach (initial preflop value is 2×BB = 8; resets to BB = 4 on each postflop street; after a full raise becomes `new_total + (new_total - previous_max)`; a short all-in raise leaves it unchanged)
+- `history`: list of actions (player, action, amount, timestamp in UNIX epoch milliseconds)
+- `winners`: list of Player references who won (populated at showdown/hand end)
+- `completed_at`: timestamp when hand finished (UNIX epoch milliseconds)
 
 **Validation**:
 - Betting rounds follow standard NLHE order.
-- Minimum raise is at least the big blind (4) after a bet/raise.
-- All‑in situations create side pots.
+- Minimum raise-to is at least the big blind (4); preflop it is one big blind above the posted big blind (8).
+- All‑in situations create side pots; uncalled excess is returned.
 
 ### Deck
 Standard 52‑card deck.
@@ -87,15 +91,13 @@ Standard 52‑card deck.
 
 ### Table State Machine
 1. `WAITING_FOR_PLAYERS` → `HAND_IN_PROGRESS` when two players are connected and seated.
-2. `HAND_IN_PROGRESS` → `HAND_COMPLETE` when hand reaches showdown or all but one player folds.
-3. `HAND_COMPLETE` → `WAITING_FOR_PLAYERS` (or `HAND_IN_PROGRESS` for next hand) after pot distribution and stack top‑up.
+2. `HAND_IN_PROGRESS` → `WAITING_FOR_PLAYERS` after pot distribution and stack top‑up (the `HAND_COMPLETE` enum value is not observed as a stable state).
 
 ### Player Connection State
-1. `CONNECTED` → `DISCONNECTED` on network loss.
-2. `DISCONNECTED` → `RECONNECTING` if client re‑connects within ample time (30 seconds).
-3. `RECONNECTING` → `CONNECTED` on successful re‑join.
-4. `DISCONNECTED` → `SITTING_OUT` after ample time expires (player is folded).
-5. `SITTING_OUT` → `REMOVED` after removal timeout (1 minute) and seat becomes empty.
+1. `CONNECTED` → `DISCONNECTED` on network loss (grace timer starts).
+2. `DISCONNECTED` → `CONNECTED` on successful re‑join with the same player ID before removal (timers cancelled; `is_sitting_out` cleared).
+3. `DISCONNECTED` → sitting out after grace time expires: `is_sitting_out = true`, the player is folded and sat out (the removal timer starts).
+4. Sitting out → removed after the removal timeout; the player is removed from the table and the seat becomes empty.
 
 ### Hand Betting Rounds
 1. `PREFLOP` → `FLOP` after all players have acted and no more betting possible.

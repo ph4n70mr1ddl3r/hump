@@ -83,7 +83,7 @@
 
 **Decision**: Server maintains a timer per client; after a configurable “ample time” (default 30 seconds) the client is marked folded. After a longer “removal timeout” (default 1 minute) the client is removed from the table.
 
-**Rationale**: Timers are naturally expressed with Boost.Asio’s `deadline_timer`. The state machine must track disconnected players and allow re‑connection within the grace period.
+**Rationale**: Timers are naturally expressed with Boost.Asio’s `steady_timer`. The state machine must track disconnected players and allow re‑connection within the grace period.
 
 **Alternatives considered**:
 - Immediate folding on disconnect: Too harsh, does not match requirement of “ample time”.
@@ -111,10 +111,13 @@
 
 ## Command-line Arguments
 
-**Decision**: Server accepts three command-line arguments:
+**Decision**: Server accepts long command-line options only:
 - `--port <int>`: WebSocket server port (default: 8080)
 - `--ample-time <seconds>`: Time to wait for disconnected client before marking folded (default: 30)
 - `--removal-timeout <seconds>`: Time after which inactive client is removed (default: 60)
+- `--action-timeout <ms>`: Per-action timeout in milliseconds (default: 30000)
+- `--disconnect-grace-time <ms>`: Alias for setting the grace period directly in milliseconds
+- `--help`: Print usage and defaults
 
 **Rationale**: Follows spec requirement for configurable timeouts via command-line only. Simple, explicit, no configuration files. Using GNU long option style for clarity.
 
@@ -130,11 +133,11 @@
 
 ## Logging Library
 
-**Decision**: Use Boost.Log (part of Boost) for logging.
+**Decision**: Use a small console logger wrapper (`common/logging.hpp/.cpp`) writing to `std::cout` with DEBUG/INFO/WARN/ERROR severity levels.
 
-**Rationale**: Already using Boost.Beast and Boost.Asio; adding Boost.Log maintains dependency consistency and provides structured logging with severity levels (debug/info/error) as required.
+**Rationale**: The specification only requires basic console logging with severity levels. A small mutex-protected wrapper keeps the dependency footprint to header-only Boost (Asio/Beast) and avoids pulling in the full Boost.Log library.
 
-**Alternatives considered**: spdlog (lightweight, header-only) rejected to avoid introducing another dependency; plain std::cout rejected due to lack of severity levels.
+**Alternatives considered**: Boost.Log (rejected to avoid an additional compiled Boost dependency for basic console output); spdlog (rejected to avoid introducing another dependency).
 
 ## Linting/Formatting Standards
 
@@ -154,11 +157,11 @@
 
 ## CLI Interface Consistency
 
-**Decision**: Follow GNU Coding Standards for command-line interface: long options with `--`, optional short options `-p`, `-a`, `-r`.
+**Decision**: Follow GNU Coding Standards for command-line interface: long options with `--`.
 
-**Rationale**: Provides familiar, consistent user experience; aligns with common Linux tooling.
+**Rationale**: Provides familiar, consistent user experience; aligns with common Linux tooling and the documented quickstart/`--help` output.
 
-**Alternatives considered**: No short options (rejected for convenience), positional arguments (rejected for clarity).
+**Alternatives considered**: Adding short aliases (not implemented; long options are sufficient for the documented server options), positional arguments (rejected for clarity).
 
 ## Monitoring/Observability
 
@@ -178,11 +181,11 @@
 
 ## Hand Evaluation
 
-**Decision**: Use lookup table (two-plus-two algorithm) for fast hand ranking.
+**Decision**: Evaluate the best 5-card hand by enumerating 5-card combinations from the 5–7 available cards (at most 21 combinations for 7 cards) and comparing per-rank comparison keys.
 
-**Rationale**: Industry standard for poker hand evaluation; provides O(1) performance.
+**Rationale**: For a single heads-up table the hand volume is tiny, so direct enumeration is fast enough and easy to verify. It avoids table-generation tooling and keeps the core library self-contained.
 
-**Alternatives considered**: Brute-force evaluation (slow), external library (unnecessary dependency).
+**Alternatives considered**: Lookup table (two-plus-two algorithm) for O(1) evaluation — unnecessary complexity for two players; external library (unnecessary dependency).
 
 ## Summary
 

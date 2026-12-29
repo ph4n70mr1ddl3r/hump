@@ -12,6 +12,11 @@ public:
            int disconnect_grace_time_ms = common::constants::DISCONNECT_GRACE_TIME_MS,
            int removal_timeout_ms = common::constants::REMOVAL_TIMEOUT_MS);
 
+    // Local port the acceptor is bound to (useful when constructed with port 0).
+    [[nodiscard]] unsigned short port() const {
+        return acceptor_.local_endpoint().port();
+    }
+
 private:
     void start_accept();
 

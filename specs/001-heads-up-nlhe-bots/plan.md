@@ -11,20 +11,14 @@ Build a C++ server hosting a single heads-up No Limit Texas Hold'em table for tw
 
 ## Technical Context
 
-<!--
-  ACTION REQUIRED: Replace the content in this section with the technical details
-  for the project. The structure here is presented in advisory capacity to guide
-  the iteration process.
--->
-
 **Language/Version**: C++17  
 **Primary Dependencies**: Boost.Beast (WebSocket/HTTP), nlohmann/json, Boost.Asio  
 **Storage**: N/A (no persistence)  
 **Testing**: Google Test  
 **Target Platform**: Linux server  
-**Project Type**: single (server application)  
+**Project Type**: server and bot client sharing a core poker library
 **Performance Goals**: Sub-second latency, 100+ hands/hour  
-**Constraints**: Integer bets only (2/4 blinds), max 2 players, configurable timeouts via command-line (--port, --ample-time, --removal-timeout), WebSocket ping/pong interval 30s, logging via Boost.Log, build system CMake  
+**Constraints**: Integer bets only (2/4 blinds), max 2 players, configurable timeouts via command-line (--port, --ample-time, --removal-timeout, --action-timeout, --disconnect-grace-time), WebSocket ping/pong interval 30s, console logging via common/logging, build system CMake
 **Scale/Scope**: Single table, two players
 
 ## Constitution Check
@@ -33,7 +27,7 @@ Build a C++ server hosting a single heads-up No Limit Texas Hold'em table for tw
 
 **Code Quality Gate**
 - Linting/formatting standards: clang-format (LLVM style), clang-tidy for static analysis
-- SOLID principles adherence: To be verified during implementation
+- SOLID principles adherence: core/server/client/common module boundaries
 
 **Testing Standards Gate**
 - TDD required: Yes, tests must be written before implementation
@@ -41,13 +35,13 @@ Build a C++ server hosting a single heads-up No Limit Texas Hold'em table for tw
 - Minimum coverage thresholds: 80% line coverage for unit tests
 
 **User Experience Consistency Gate**
-- CLI interface consistency: GNU Coding Standards (long options with --, optional short options -p, -a, -r)
-- WebSocket API consistency: To be defined in contracts
+- CLI interface consistency: GNU Coding Standards (long options with --)
+- WebSocket API consistency: Defined in contracts/websocket-api.md
 - Accessibility standards: N/A (no UI)
 
 **Performance Requirements Gate**
 - Performance budgets defined: Sub-second latency, 100+ hands/hour
-- Monitoring/observability: Console logging with debug/info/error levels via Boost.Log
+- Monitoring/observability: Console logging with debug/info/warn/error levels via common/logging
 
 ## Project Structure
 
@@ -64,19 +58,13 @@ specs/001-heads-up-nlhe-bots/
 ```
 
 ### Source Code (repository root)
-<!--
-  ACTION REQUIRED: Replace the placeholder tree below with the concrete layout
-  for this feature. Delete unused options and expand the chosen structure with
-  real paths (e.g., apps/admin, packages/something). The delivered plan must
-  not include Option labels.
--->
 
 ```text
 src/
 ├── core/           # Poker logic (hand evaluation, deck, betting)
 ├── server/         # WebSocket server, table management
 ├── client/         # Bot client logic
-└── shared/         # Common utilities (logging, config parsing)
+└── common/         # Common utilities (logging, UUID, JSON serialization)
 
 tests/
 ├── unit/           # Unit tests for core, server, client
@@ -88,9 +76,4 @@ tests/
 
 ## Complexity Tracking
 
-> **Fill ONLY if Constitution Check has violations that must be justified**
-
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
-| [e.g., 4th project] | [current need] | [why 3 projects insufficient] |
-| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient] |
+No constitution-check violations require additional complexity tracking.

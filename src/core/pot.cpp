@@ -3,12 +3,24 @@
 #include "models/player.hpp"
 #include "models/table.hpp"
 #include "models/hand.hpp"
+#include "../common/constants.hpp"
 #include "../common/logging.hpp"
 #include <algorithm>
 #include <limits>
 #include <vector>
 
 namespace pot {
+
+int buttonOrderPosition(const Hand& hand, int seat) {
+    constexpr int num_seats = common::constants::NUM_SEATS;
+    if (hand.table != nullptr && seat >= 0 && seat < num_seats) {
+        const int dealer = hand.table->dealer_button_position;
+        if (dealer >= 0 && dealer < num_seats) {
+            return (seat - dealer + num_seats) % num_seats;
+        }
+    }
+    return seat;
+}
 
 void calculateSidePots(Hand& hand) {
     hand.side_pots.clear();
@@ -81,8 +93,8 @@ void calculateSidePots(Hand& hand) {
 
 void distributePot(Hand& hand, const std::vector<Player*>& winners) {
     // Collect non-null winners with their seat positions for button-order
-    // odd-chip distribution. Seat 0 = dealer (button), Seat 1 = small blind.
-    // Earlier position = lower seat number = wins odd chips first.
+    // odd-chip distribution. The dealer button seat is the earliest
+    // position (button order), followed by the remaining seat.
     std::vector<std::pair<int, Player*>> sorted_winners;
     for (Player* winner : winners) {
         if (!winner) continue;
@@ -96,7 +108,10 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
         sorted_winners.emplace_back(seat, winner);
     }
     std::sort(sorted_winners.begin(), sorted_winners.end(),
-        [](const auto& a, const auto& b) { return a.first < b.first; });
+        [&hand](const auto& a, const auto& b) {
+            return buttonOrderPosition(hand, a.first) <
+                   buttonOrderPosition(hand, b.first);
+        });
 
     if (!sorted_winners.empty() && hand.pot > 0) {
         int share = hand.pot / static_cast<int>(sorted_winners.size());
@@ -112,7 +127,7 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
     }
 
     // Distribute side pots to the best eligible hand(s); odd chips go to the
-    // earliest position (lowest seat number).
+    // earliest position in button order.
     for (auto& side_pot : hand.side_pots) {
         if (side_pot.amount <= 0) continue;
         std::vector<Player*> eligible;
@@ -127,7 +142,10 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
             continue;
         }
         std::sort(sorted_recipients.begin(), sorted_recipients.end(),
-            [](const Player* a, const Player* b) { return a->seat < b->seat; });
+            [&hand](const Player* a, const Player* b) {
+                return buttonOrderPosition(hand, a->seat) <
+                       buttonOrderPosition(hand, b->seat);
+            });
         int share = side_pot.amount / static_cast<int>(sorted_recipients.size());
         int rem = side_pot.amount % static_cast<int>(sorted_recipients.size());
         for (size_t r_idx = 0; r_idx < sorted_recipients.size(); ++r_idx) {

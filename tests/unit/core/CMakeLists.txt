@@ -99,3 +99,8 @@ gtest_discover_tests(core_apply_action_invalid_actor_test)
 add_executable(core_apply_action_call_amount_bug_test core_apply_action_call_amount_bug_test.cpp)
 target_link_libraries(core_apply_action_call_amount_bug_test gtest_main common core)
 gtest_discover_tests(core_apply_action_call_amount_bug_test)
+
+# core_check_bug_test (validateAction check/raise behavior against the server module)
+add_executable(core_check_bug_test check_bug_test.cpp)
+target_link_libraries(core_check_bug_test gtest_main server_lib common core)
+gtest_discover_tests(core_check_bug_test)

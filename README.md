@@ -33,6 +33,9 @@ cmake -DCMAKE_BUILD_TYPE=Release ..
 make -j$(nproc)
 ```
 
+If Boost headers are installed in a non-standard location, add
+`-DBOOST_INCLUDE_DIR=/path/to/boost/include` to the `cmake` command.
+
 This produces two executables under `src/server/` and `src/client/` (paths below are relative to the build directory):
 
 - `./src/server/poker_server`
@@ -73,4 +76,4 @@ Contract and integration tests are available in `tests/contract/` and `tests/int
 
 ## License
 
-[Add license information]
+No license file is included in this repository.

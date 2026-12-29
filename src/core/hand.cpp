@@ -115,11 +115,11 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     // Note: validation is intentionally self-contained here (not delegated
     // to player_action::validateAction) because core must not depend on the
     // server module: tests link core alone, and server depends on core.
-    // The checks below mirror player_action::validateAction's rules for
-    // call/raise/fold amounts so both paths stay consistent; keep them in
-    // sync when changing validation rules. The server additionally enforces
-    // connection status, sitting-out state, and turn order (current player
-    // to act), which only make sense in the session-managed server flow.
+    // The checks below mirror player_action::validateAction's amount rules
+    // for call/raise/fold so both paths stay consistent; keep them in sync
+    // when changing those rules. The server additionally enforces connection
+    // status, sitting-out state, turn order, and the short-all-in reopening
+    // rule, which only make sense in the session-managed server flow.
 
     // Raise must be at least min raise (total bet must be at least min_raise),
     // except a short all-in raise is allowed when the player cannot reach min_raise.

@@ -18,6 +18,8 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
 // Options advertised to a player in an action_request. Amounts follow
 // the wire protocol used by validateAction/applyAction: "call" amount and
 // raise amounts are additional chips beyond the player's current bet.
+// "raise" is omitted when the player already acted at this bet level and
+// a short all-in raise did not reopen the betting.
 struct ActionRequestOptions {
     std::vector<std::string> possible_actions;
     int call_amount = 0; // additional chips a call puts in (whole stack if short)

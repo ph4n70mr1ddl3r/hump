@@ -14,6 +14,9 @@ TEST(HandCompletedMessageTest, ValidHandCompletedMessageStructure) {
             {"pot_distribution", nlohmann::json::array({
                 {{"pot_index", 0}, {"winner_id", "player1"}, {"amount", 200}}
             })},
+            {"side_pots", nlohmann::json::array({
+                {{"pot_index", 1}, {"amount", 50}, {"eligible_seats", nlohmann::json::array({0, 1})}}
+            })},
             {"updated_stacks", {
                 {"player1", 600},
                 {"player2", 200}
@@ -42,6 +45,13 @@ TEST(HandCompletedMessageTest, ValidHandCompletedMessageStructure) {
     EXPECT_TRUE(pot["pot_index"].is_number_integer());
     EXPECT_TRUE(pot["winner_id"].is_string());
     EXPECT_TRUE(pot["amount"].is_number_integer());
+
+    // Validate side pots
+    EXPECT_TRUE(payload["side_pots"].is_array());
+    const auto& side_pot = payload["side_pots"][0];
+    EXPECT_TRUE(side_pot["pot_index"].is_number_integer());
+    EXPECT_TRUE(side_pot["amount"].is_number_integer());
+    EXPECT_TRUE(side_pot["eligible_seats"].is_array());
 
     // Validate updated stacks object
     const auto& stacks = payload["updated_stacks"];

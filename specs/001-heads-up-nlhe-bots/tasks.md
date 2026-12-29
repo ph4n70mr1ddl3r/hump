@@ -16,7 +16,7 @@
 
 **Purpose**: Project initialization and basic structure
 
-- [X] T001 Create project structure per implementation plan (src/core/, src/server/, src/client/, src/common/, tests/unit/, tests/integration/, tests/contract/, cmake/, scripts/)
+- [X] T001 Create project structure per implementation plan (src/core/, src/server/, src/client/, src/common/, tests/unit/, tests/integration/, tests/contract/)
 - [X] T002 Initialize CMake project with dependencies (Boost.Beast, nlohmann/json, Google Test) in CMakeLists.txt
 - [X] T003 [P] Configure clang-format and clang-tidy in .clang-format and .clang-tidy
 
@@ -44,7 +44,7 @@
 - [X] T012 [P] Implement JSON serialization for core types and WebSocket message types in src/common/json_serialization.cpp and src/common/json_serialization.hpp
 - [X] T013 [P] Implement basic WebSocket server skeleton (accept connections, echo) in src/server/server.cpp and src/server/server.hpp
 - [X] T014 [P] Implement basic bot client skeleton (connect, ping) with command-line argument parsing in src/client/client.cpp and src/client/client.hpp
-- [X] T015 [P] Create data model structs (Table, Player, Hand, Deck) in src/core/models/ (table.hpp, player.hpp, hand.hpp, deck.hpp)
+- [X] T015 [P] Create data model structs (Table, Player, Hand) in src/core/models/ (table.hpp, player.hpp, hand.hpp) and Deck in src/core/deck.hpp
 - [X] T016 Implement common utilities (logging, UUID generation) in src/common/logging.cpp and src/common/uuid.cpp
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
@@ -73,7 +73,7 @@
 - [X] T025 [US1] Implement pot calculation and distribution in src/core/pot.cpp and src/core/pot.hpp
 - [X] T026 [US1] Integrate WebSocket server with game logic (message handling) in src/server/game_session.cpp and src/server/game_session.hpp
 - [X] T027 [US1] Implement server command line arguments (port, config) in src/server/main.cpp
-- [X] T028 [US1] Implement client join flow (welcome, join messages) in src/client/bot.cpp
+- [X] T028 [US1] Implement client join flow (welcome, join messages) in src/client/client.cpp and src/client/main.cpp
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -95,8 +95,8 @@
 
 - [X] T032 [P] [US2] Implement random strategy (fold/call/raise with raise amounts between minimum raise and player's stack) in src/client/random_strategy.cpp and src/client/random_strategy.hpp
 - [X] T033 [P] [US2] Implement delay mechanism (0.5-3 seconds) in src/client/delay.cpp and src/client/delay.hpp
-- [X] T034 [US2] Implement stack top-up detection and execution (between hands) in src/client/stack_management.cpp and src/client/stack_management.hpp
-- [X] T035 [US2] Integrate random strategy and delays into bot main loop in src/client/bot.cpp
+- [X] T034 [US2] Implement stack top-up detection and execution (between hands) in src/client/stack_management.hpp (client check) and src/server/table_manager.cpp (server automatic top-up)
+- [X] T035 [US2] Integrate random strategy and delays into bot main loop in src/client/client.cpp
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
@@ -117,7 +117,7 @@
 
 - [X] T038 [P] [US3] Implement disconnection detection and grace timer in src/server/connection_manager.cpp and src/server/connection_manager.hpp
 - [X] T039 [P] [US3] Implement player state management for disconnected/reconnecting players in src/server/player_state.cpp and src/server/player_state.hpp
-- [X] T040 [US3] Implement removal timeout logic (remove inactive players) in src/server/player_removal.cpp and src/server/player_removal.hpp
+- [X] T040 [US3] Implement removal timeout logic (remove inactive players) in src/server/player_state.cpp and src/server/connection_manager.cpp
 - [X] T041 [US3] Implement WebSocket ping/pong keep-alive and timeout handling in src/server/websocket_session.cpp
 
 **Checkpoint**: All user stories should now be independently functional

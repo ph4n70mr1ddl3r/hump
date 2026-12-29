@@ -9,9 +9,9 @@ TEST(ActionRequestMessageTest, ValidActionRequestMessageStructure) {
         {"payload", {
             {"hand_id", "hand123"},
             {"possible_actions", nlohmann::json::array({"fold", "call", "raise"})},
-            {"call_amount", 4},
-            {"min_raise", 8},
-            {"max_raise", 400},
+            {"call_amount", 2},
+            {"min_raise", 6},
+            {"max_raise", 398},
             {"timeout_ms", 30000}
         }}
     };

@@ -98,3 +98,35 @@ TEST(PotDistributionTest, SidePotIsAwardedToBestEligibleHand) {
     EXPECT_EQ(hand.pot, 0);
     EXPECT_TRUE(hand.side_pots.empty());
 }
+
+TEST(PotDistributionTest, OddChipGoesToDealerButtonSeatInButtonOrder) {
+    for (int dealer_seat = 0; dealer_seat < 2; ++dealer_seat) {
+        Player p1{"p1", "P1", 0, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+        Player p2{"p2", "P2", 0, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+        Table table;
+        table.dealer_button_position = dealer_seat;
+
+        Hand hand;
+        hand.table = &table;
+        hand.players = {&p1, &p2};
+        hand.player_bets = {4, 4};
+        hand.folded = {false, false};
+        hand.current_betting_round = BettingRound::SHOWDOWN;
+        hand.min_raise = common::constants::BIG_BLIND;
+        hand.pot = 9; // odd chip to split
+
+        poker::calculateSidePots(hand);
+        ASSERT_EQ(hand.side_pots.size(), 0u);
+        ASSERT_EQ(hand.pot, 9);
+
+        // Winners passed in raw seat order: distribution must still give
+        // the odd chip to the dealer button seat first (button order).
+        pot::distributePot(hand, {&p1, &p2});
+        const int button_stack = (dealer_seat == 0) ? p1.stack : p2.stack;
+        const int other_stack = (dealer_seat == 0) ? p2.stack : p1.stack;
+        EXPECT_EQ(button_stack, 5) << "dealer seat " << dealer_seat;
+        EXPECT_EQ(other_stack, 4) << "dealer seat " << dealer_seat;
+        EXPECT_EQ(hand.pot, 0);
+    }
+}

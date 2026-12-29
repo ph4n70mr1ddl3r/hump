@@ -86,6 +86,17 @@ bool validateAction(const Hand& hand, const Player& player, const std::string& a
     // Raise must be at least min raise (total bet must be at least min_raise),
     // except a short all-in raise is allowed when the player cannot reach min_raise.
     if (action == "raise") {
+        // A player who has already acted at the current bet level may only
+        // call or fold unless a full raise reopened the action. A short
+        // all-in raise does not reopen betting, so the other players'
+        // has_acted flags stay set.
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.players[i] == &player &&
+                i < hand.has_acted.size() && hand.has_acted[i]) {
+                return false;
+            }
+        }
+
         // Find current player's current bet
         int player_current_bet = 0;
         for (size_t i = 0; i < hand.players.size(); ++i) {
@@ -131,6 +142,8 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         return false;
     }
 
+    bool is_all_in_short_raise = false;
+
     if (action == "fold") {
         for (size_t i = 0; i < hand.players.size(); ++i) {
             if (hand.players[i] && hand.players[i] == &player) {
@@ -173,7 +186,7 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         }
 
         int raise_size = new_total_bet - current_max_bet;
-        bool is_all_in_short_raise = (amount == player.stack && new_total_bet < hand.min_raise);
+        is_all_in_short_raise = (amount == player.stack && new_total_bet < hand.min_raise);
 
         player.stack -= amount;
         hand.pot += amount;
@@ -202,15 +215,16 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
         }
     }
 
-    // Track that this player has acted at the current bet level. A raise
-    // reopens the betting for every other player still in the hand.
+    // Track that this player has acted at the current bet level. A full
+    // raise reopens the betting for every other player still in the hand;
+    // a short all-in raise does not.
     if (hand.has_acted.size() < hand.players.size()) {
         hand.has_acted.resize(hand.players.size(), false);
     }
     for (size_t i = 0; i < hand.players.size(); ++i) {
         if (hand.players[i] == &player) {
             hand.has_acted[i] = true;
-            if (action == "raise") {
+            if (action == "raise" && !is_all_in_short_raise) {
                 for (size_t j = 0; j < hand.has_acted.size(); ++j) {
                     if (j != i) hand.has_acted[j] = false;
                 }
@@ -334,7 +348,6 @@ bool applyAction(Hand& hand, Player& player, const std::string& action, int amou
                 hand.last_advanced_round = BettingRound::SHOWDOWN;
                 hand.current_player_to_act = nullptr;
             } else {
-                hand.last_advanced_round = BettingRound::SHOWDOWN;
                 hand.current_player_to_act = (hand.current_player_to_act == hand.players[0]) ? hand.players[1] : hand.players[0];
             }
         }
@@ -411,6 +424,7 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
 
     int max_bet = 0;
     int player_bet = 0;
+    bool player_has_acted = false;
     for (size_t i = 0; i < hand.players.size(); ++i) {
         if (i >= hand.player_bets.size()) {
             break;
@@ -420,6 +434,9 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
         }
         if (hand.players[i] && hand.players[i] == &player) {
             player_bet = hand.player_bets[i];
+            if (i < hand.has_acted.size() && hand.has_acted[i]) {
+                player_has_acted = true;
+            }
         }
     }
 
@@ -452,14 +469,17 @@ ActionRequestOptions computeActionOptions(const Hand& hand, const Player& player
     }
 
     // A raise is available whenever putting in the player's whole stack
-    // would take their total bet above the current maximum. Covering the
-    // full minimum raise is not required: validateAction accepts a short
-    // all-in raise below min_raise, so gating on max_raise >= min_raise
-    // hid that legal raise from short-stacked players entirely. In that
-    // case the whole stack is the only legal raise amount, so cap the
-    // advertised min_raise at the stack to keep the advertised
-    // [min_raise, max_raise] range non-empty and acceptable.
-    const bool can_raise = stack > 0 && player_bet + stack > max_bet;
+    // would take their total bet above the current maximum, unless the
+    // player has already acted at this bet level without a full raise
+    // reopening the action (a short all-in raise does not reopen it).
+    // Covering the full minimum raise is not required: validateAction
+    // accepts a short all-in raise below min_raise, so gating on
+    // max_raise >= min_raise hid that legal raise from short-stacked
+    // players entirely. In that case the whole stack is the only legal
+    // raise amount, so cap the advertised min_raise at the stack to keep
+    // the advertised [min_raise, max_raise] range non-empty and acceptable.
+    const bool can_raise =
+        stack > 0 && player_bet + stack > max_bet && !player_has_acted;
     if (can_raise) {
         // When the player's stack is too small to reach hand.min_raise
         // (opts.min_raise > opts.max_raise), the only legal raise is a

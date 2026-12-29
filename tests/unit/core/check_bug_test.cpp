@@ -10,7 +10,7 @@
  * Scenario: Player1 has bet 2, Player2 (current) has bet 5.
  * Player2 has already put in more than Player1, so Player2 can check.
  */
-TEST(CheckBugHunt, CheckWhenRequiredCallNegative) {
+TEST(CoreCheckBugHunt, CheckWhenRequiredCallNegative) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -34,7 +34,7 @@ TEST(CheckBugHunt, CheckWhenRequiredCallNegative) {
  * Bug hunt test: validateAction should allow check (amount=0)
  * when players have equal bets (required_call == 0).
  */
-TEST(CheckBugHunt, CheckWhenBetsEqual) {
+TEST(CoreCheckBugHunt, CheckWhenBetsEqual) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -57,7 +57,7 @@ TEST(CheckBugHunt, CheckWhenBetsEqual) {
  * Bug hunt test: validateAction should NOT allow check (amount=0)
  * when player is facing a bet (required_call > 0).
  */
-TEST(CheckBugHunt, CheckFailsWhenFacingBet) {
+TEST(CoreCheckBugHunt, CheckFailsWhenFacingBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -80,7 +80,7 @@ TEST(CheckBugHunt, CheckFailsWhenFacingBet) {
 /**
  * Bug hunt test: validateAction call with correct amount when facing a bet.
  */
-TEST(CheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
+TEST(CoreCheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -106,7 +106,7 @@ TEST(CheckBugHunt, CallWithCorrectAmountWhenFacingBet) {
 /**
  * Bug hunt test: validateAction call positive amount when bets are equal is invalid.
  */
-TEST(CheckBugHunt, CallPositiveAmountWhenEqualBetsInvalid) {
+TEST(CoreCheckBugHunt, CallPositiveAmountWhenEqualBetsInvalid) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -129,7 +129,7 @@ TEST(CheckBugHunt, CallPositiveAmountWhenEqualBetsInvalid) {
  * Bug hunt test: raise sets min_raise correctly after a raise.
  * Per NLHE rules, after a raise, min_raise = new_total_bet + (new_total_bet - previous_max_bet)
  */
-TEST(MinRaiseBugHunt, RaiseSetsMinRaiseCorrectlyHeadsUp) {
+TEST(CoreMinRaiseBugHunt, RaiseSetsMinRaiseCorrectlyHeadsUp) {
     Player p1{"p1", "Player1", 100, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 100, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -155,7 +155,7 @@ TEST(MinRaiseBugHunt, RaiseSetsMinRaiseCorrectlyHeadsUp) {
  * After a raise to 8, a re-raise to 6 should be invalid (below min_raise=12),
  * and a re-raise to 12 should be valid (at min_raise).
  */
-TEST(MinRaiseBugHunt, MinRaiseEnforcesMinimumReRaise) {
+TEST(CoreMinRaiseBugHunt, MinRaiseEnforcesMinimumReRaise) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 
@@ -184,7 +184,7 @@ TEST(MinRaiseBugHunt, MinRaiseEnforcesMinimumReRaise) {
  * This tests the fix for the validateAction check bug where required_call < 0
  * should allow check (amount=0).
  */
-TEST(CheckBugHunt, CheckValidWhenPlayerHasHighestBet) {
+TEST(CoreCheckBugHunt, CheckValidWhenPlayerHasHighestBet) {
     Player p1{"p1", "Player1", 200, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
     Player p2{"p2", "Player2", 200, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
 

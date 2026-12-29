@@ -75,7 +75,7 @@ The review builds upon prior iterative review passes (commits `1460f0d`, `96582a
 - **FR-009** (random delay 0.5-3s): client-side concern; `delay.cpp` implements configurable delays. ✅
 - **FR-010** (handle network timeouts/malformed messages): `GameSession::handleMessage` catches `json::exception` and generic `exception`; sends error responses; no crashes. ✅
 - **FR-011** (command-line config): `GameSession` constructor parameters; `main.cpp` passes values from argv. ✅
-- **FR-012** (invalid bets): `validateAction` treats exceeding stack as all-in; negative/non-integer as check/fold. ✅
+- **FR-012** (invalid bets): `handleAction` rejects non-integer, negative, and out-of-int-range amounts with `invalid_amount`; `validateAction` accepts whole-stack all-in wagers and rejects amounts above the player's stack as `invalid_action`. Contract, spec, and tests aligned to this behavior. ✅
 - **FR-013** (raise > opponent stack as all-in): `validateAction` checks `total_bet_after_raise <= current_max_bet`; short all-in allowed. ✅
 - **FR-014** (WebSocket JSON messages): `websocket_session.hpp/cpp` and `json_serialization.hpp/cpp` define protocol. ✅
 - **FR-015** (basic console logging): `common::logging.hpp/cpp` with debug/info/error levels used throughout. ✅
@@ -224,3 +224,47 @@ The uncommitted follow-up work was reviewed together with the full codebase for 
 - Full build with real Boost.Asio/Beast headers succeeds for `core`, `common`, `server_lib`, `client_lib`, `poker_server`, `poker_bot`, and all test executables.
 - `ctest --output-on-failure` from the build root: **203/203 tests passed**.
 - End-to-end run with `poker_server` and two `poker_bot` clients completed 3 hands / 8 actions in 12 seconds with no invalid actions; queued broadcasts (`action_applied`, `community_cards_dealt`, `hand_completed`) were delivered without deadlock and `updated_stacks` reflected post-distribution stacks.
+
+## Review Pass: Findings 22–30
+
+A further review pass checked the same six dimensions and fixed the remaining issues, adding regression tests for each.
+
+### Finding 22: Odd-chip distribution ignored the rotating dealer button (correctness, consistency)
+- `pot::distributePot` and `GameSession::broadcastHandCompleted` ordered split-pot recipients by raw ascending seat, not by button order. With the dealer button at seat 2, the odd chip went to seat 1 instead of the button seat, contradicting the spec clarification ("odd chips given to player in earliest position (button order)").
+- Added `pot::buttonOrderPosition(hand, seat)` (dealer seat first, then clockwise; raw seat fallback when no table is attached) and used it for main-pot and side-pot odd-chip ordering in both distribution and the `hand_completed` broadcast.
+- `finalizeAction` now snapshots the Table before `endHand()` rotates the button so the completed hand's broadcast uses that hand's dealer position. Added tests for both dealer seats.
+
+### Finding 23: Short all-in raise incorrectly reopened betting (correctness)
+- `player_action::applyAction` reset every other player's `has_acted` on any raise, and `validateAction`/`computeActionOptions` allowed a player who had already acted to raise again after a short all-in raise. In NLHE, a short all-in wager below a full raise does not reopen the action.
+- `applyAction` now resets other players' `has_acted` only for a full raise (the existing short-all-in branch leaves it set). `validateAction` rejects a raise from a player whose `has_acted` is set, and `computeActionOptions` omits `"raise"` in that case so advertised actions stay consistent with validation. `Hand::advanceRound` and the model comments document the semantics. Added tests for both short-all-in (no reopen) and full-raise (reopens) cases.
+
+### Finding 24: Envelope/schema errors reported as `invalid_json` (consistency, unambiguity)
+- Non-object messages and missing `type`/`payload` returned `invalid_json`, contradicting the parse-error vs schema-error split (`invalid_json` vs `invalid_message`) established earlier. Changed them to `invalid_message`.
+- Contract now defines each error code and replaces the undefined `invalid_bet` example with documented codes.
+
+### Finding 25: Arbitrary `MAX_BET` cap contradicted the stack-based bet limit (correctness, effectiveness)
+- `handleAction` rejected any amount above `MAX_BET` (10000) with `invalid_amount`, even when a player's stack (which grows through top-ups) covered it, contradicting "maximum bet up to a player's stack". Replaced with an `int` range check (`std::numeric_limits<int>::max()`); `validateAction` enforces the player's stack.
+
+### Finding 26: `last_advanced_round` maintained inconsistently (consistency, unambiguity)
+- Every non-completing action reset `last_advanced_round` to `SHOWDOWN`, while `Hand::advanceRound` never updated it at all, making the field meaningless. Removed the spurious reset, made `Hand::advanceRound` record the round being left, and documented the field in the model header and data model.
+
+### Finding 27: Orphaned test files not built (completeness, effectiveness)
+- `tests/unit/core/check_bug_test.cpp` and `tests/unit/server/check_bug_test.cpp` existed but were absent from CMake. Added `core_check_bug_test` and `server_check_bug_test` targets (with unique suite names to avoid CTest name collisions), adding 13 executed tests.
+
+### Finding 28: Placeholder edge-case tests (effectiveness)
+- Several tests in `tests/unit/edge_cases/edge_cases_test.cpp` were `EXPECT_TRUE(true)` placeholders. Replaced them with real tests: over-stack rejection vs whole-stack all-in acceptance, raise exceeding opponent stack with short all-in call and uncalled-excess return, split pot with button-order odd chip, invalid/negative/zero bet rejection, and top-up threshold behavior.
+
+### Finding 29: `GameSession` had no automated test coverage (completeness, effectiveness)
+- Added `tests/integration/server_protocol_test.cpp`, an in-process Server + two loopback WebSocket clients test covering welcome/join/`hand_started`/`action_request` payloads, all error paths (`invalid_json`, `invalid_message`, `invalid_message_type`, `invalid_amount`, `invalid_action`, `top_up_during_hand`), ping/pong, out-of-turn rejection, limp → fold hand completion (`action_applied`, `hand_completed` stacks/winners), dealer rotation, and automatic next-hand start. Added `Server::port()` so tests can bind an ephemeral port.
+
+### Finding 30: Documentation contradicted implementation (unambiguity, consistency, completeness)
+- Contract: clarified `hand_started` (post-blind stacks, preflop `min_raise` 8 = total raise-to, only recipient hole cards), `action_request` (amounts are additional chips; call = check at 0; short all-in caps/omits raise), `next_player_to_act` as `""` when no player is to act, `community_cards_dealt` cumulative board and runout messages, `hand_completed` aggregation/rank/`unknown`/side-pot indexing, `top_up` threshold semantics, `welcome` null seats, and reconnection/error-code behavior.
+- `data-model.md`: aligned Hand/Player/Table field semantics and state transitions with the implementation.
+- `research.md` / `plan.md` / `tasks.md`: corrected claims about Boost.Log, two-plus-two lookup evaluation, short CLI options, `shared/` directory, and stale source paths.
+- `spec.md`: aligned FR-012 and the invalid-bet clarification with the contract (invalid amounts rejected; whole-stack all-in accepted).
+- `quickstart.md` / `README.md`: documented `-DBOOST_INCLUDE_DIR` for non-standard Boost prefixes and server `--help`.
+
+### Verification (this pass)
+- Full build with real Boost.Asio/Beast headers succeeds for all libraries, executables, and tests.
+- `ctest --output-on-failure` from the build root: **220/220 tests passed** (203 baseline + 1 button-order pot test + 2 reopening tests + 13 restored orphan tests + 1 end-to-end protocol test; placeholder edge tests replaced in kind).
+- Live run with `poker_server` and two `poker_bot` clients completes hands with valid actions and consistent post-hand stacks.

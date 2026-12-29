@@ -12,7 +12,7 @@
 - Q: How should split pots (tied hands) be handled? → A: Divide pot equally among winners, with odd chips given to player in earliest position (button order).
 - Q: How should server configuration (timeouts, blinds, etc.) be provided? → A: Command-line arguments only (simple, explicit).
 - Q: How should the server handle crashes mid-hand? → A: Game resets on restart (no persistence).
-- Q: How should the server handle invalid bets (non-integer, negative, or exceeding stack)? → A: Exceeding stack treated as all-in; negative/invalid treated as check/fold.
+- Q: How should the server handle invalid bets (non-integer, negative, or exceeding stack)? → A: Reject them with an error response; a valid all-in wager for the player's whole remaining stack is accepted.
 - Q: How should the server handle raise amounts that exceed opponent's stack? → A: Treat as all-in (opponent can call with remaining stack).
 - Q: What communication protocol should be used between server and clients? → A: WebSocket with JSON messages.
 - Q: What are the performance/latency targets for the server? → A: Sub-second latency, 100+ hands/hour.
@@ -72,7 +72,7 @@ As an operator, I want the server to handle client disconnections gracefully by 
 ### Edge Cases
 
 - What happens when both bots disconnect simultaneously?
-- Invalid bets: exceeding stack treated as all-in; negative/non-integer treated as check/fold.
+- Invalid bets: non-integer or negative amounts are rejected with an error response; amounts exceeding the player's stack are invalid actions, while a whole-stack all-in wager is accepted.
 - Raise amounts exceeding opponent's stack are treated as all-in (opponent can call with remaining stack).
 - Network latency and packet loss: handled via WebSocket ping/pong with timeout.
 - Server crashes mid-hand result in game reset on restart (no persistence).
@@ -94,7 +94,7 @@ As an operator, I want the server to handle client disconnections gracefully by 
 - **FR-009**: Client MUST introduce random delay between 0.5 and 3 seconds before each action to simulate human play.
 - **FR-010**: Server MUST handle network timeouts and malformed messages gracefully without crashing.
 - **FR-011**: Server configuration (port, timeouts, etc.) MUST be provided via command-line arguments.
-- **FR-012**: Server MUST handle invalid bets appropriately: bets exceeding player's stack treated as all-in; negative or non-integer bets treated as check or fold.
+- **FR-012**: Server MUST handle invalid bets appropriately: non-integer or negative amounts are rejected with an error response; amounts exceeding the player's stack are rejected, while a valid all-in wager for the whole remaining stack is accepted.
 - **FR-013**: Server MUST handle raise amounts exceeding opponent's stack as all-in bets (opponent can call with remaining stack).
 - **FR-014**: Server MUST use WebSocket with JSON messages as defined in the WebSocket API contract.
 - **FR-015**: Server MUST provide basic console logging (debug/info/error levels) for operational visibility.

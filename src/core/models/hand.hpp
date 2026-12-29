@@ -36,10 +36,20 @@ struct Hand {
     std::vector<Card> community_cards; // array of 0-5 cards
     int pot; // total chips in main pot
     std::vector<SidePot> side_pots; // list of side pots
-    std::vector<int> player_bets; // total chips contributed by each player (aligned with players)
+    // Chips contributed by each player (aligned with players). Within a live
+    // server hand this tracks the current betting round and is reset when a
+    // round completes; side-pot calculation reads it as each player's
+    // contribution.
+    std::vector<int> player_bets;
     std::vector<bool> folded; // whether each player has folded (aligned with players)
-    std::vector<bool> has_acted; // whether each player has acted at the current bet level (aligned with players)
+    // Whether each player has acted at the current bet level (aligned with
+    // players). Reset when a round advances or a full raise reopens action;
+    // a short all-in raise does not reopen the action.
+    std::vector<bool> has_acted;
     BettingRound current_betting_round;
+    // Betting round most recently left by a round advance; SHOWDOWN when the
+    // hand ended directly (fold-to-win or all-in runout) or no round has been
+    // advanced yet.
     BettingRound last_advanced_round = BettingRound::SHOWDOWN;
     Player* current_player_to_act; // whose turn it is
     int min_raise; // minimum raise amount
@@ -133,21 +143,28 @@ struct Hand {
 
     // Advance to next betting round
     bool advanceRound() {
+        const BettingRound previous = current_betting_round;
+        bool advanced = true;
         switch (current_betting_round) {
             case BettingRound::PREFLOP:
                 current_betting_round = BettingRound::FLOP;
-                return true;
+                break;
             case BettingRound::FLOP:
                 current_betting_round = BettingRound::TURN;
-                return true;
+                break;
             case BettingRound::TURN:
                 current_betting_round = BettingRound::RIVER;
-                return true;
+                break;
             case BettingRound::RIVER:
                 current_betting_round = BettingRound::SHOWDOWN;
-                return true;
+                break;
             default:
-                return false;
+                advanced = false;
+                break;
         }
+        if (advanced) {
+            last_advanced_round = previous;
+        }
+        return advanced;
     }
 };
