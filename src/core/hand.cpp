@@ -119,7 +119,9 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     // for call/raise/fold so both paths stay consistent; keep them in sync
     // when changing those rules. The server additionally enforces connection
     // status, sitting-out state, turn order, and the short-all-in reopening
-    // rule, which only make sense in the session-managed server flow.
+    // rule. A short all-in raise (all-in for less than min_raise) does not
+    // reopen the action for players who have already acted at this bet level.
+    bool is_all_in_short_raise = false;
 
     // Raise must be at least min raise (total bet must be at least min_raise),
     // except a short all-in raise is allowed when the player cannot reach min_raise.
@@ -150,8 +152,7 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
 
         // The total bet after raising must be at least min_raise
         if (total_bet_after_raise < hand.min_raise) {
-            bool is_all_in_short_raise = (amount == player->stack);
-            if (!is_all_in_short_raise) {
+            if (amount != player->stack) {
                 return false;
             }
         }
@@ -242,7 +243,7 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
             return false;
         }
         // A raise must meet the minimum total bet, unless it's a short all-in.
-        bool is_all_in_short_raise = (amount == player->stack && new_total_bet < hand.min_raise);
+        is_all_in_short_raise = (amount == player->stack && new_total_bet < hand.min_raise);
         if (new_total_bet < hand.min_raise && !is_all_in_short_raise) {
             return false;
         }
@@ -265,15 +266,16 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
         return false;
     }
 
-    // Track that this player has acted at the current bet level; a raise
-    // reopens the action for every other player in the hand.
+    // Track that this player has acted at the current bet level; a full
+    // raise reopens the action for every other player in the hand, while a
+    // short all-in raise does not (mirrors player_action::applyAction).
     if (hand.has_acted.size() < hand.players.size()) {
         hand.has_acted.resize(hand.players.size(), false);
     }
     for (size_t i = 0; i < hand.players.size(); ++i) {
         if (hand.players[i] == player) {
             hand.has_acted[i] = true;
-            if (action == "raise") {
+            if (action == "raise" && !is_all_in_short_raise) {
                 for (size_t j = 0; j < hand.has_acted.size(); ++j) {
                     if (j != i) hand.has_acted[j] = false;
                 }
