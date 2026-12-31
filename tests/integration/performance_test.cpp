@@ -16,6 +16,7 @@ namespace {
 
 // Simulate a single hand with random actions (similar to stability test)
 bool simulateRandomHand(Player& player1, Player& player2, std::mt19937& rng) {
+    (void)rng;
     Deck deck;
     Hand hand;
     poker::startHand(hand, deck, &player1, &player1, &player2);

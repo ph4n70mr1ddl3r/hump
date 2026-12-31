@@ -95,8 +95,7 @@ TEST(FullHandFlowTest, FullHandWithAllInSidePot) {
     
     // Determine winners (simplified: assume player2 wins)
     auto winners = poker::determineWinners(hand);
-    // For now just verify function doesn't crash
-    EXPECT_TRUE(winners.size() >= 0);
+    EXPECT_GT(winners.size(), 0u);
 }
 
 TEST(FullHandFlowTest, PotDistribution) {

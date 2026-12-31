@@ -56,8 +56,10 @@ TEST_F(StabilityTest, OneHundredConsecutiveHands) {
                     break;
                 }
             }
-            int player_bet = (active_player_index >= 0 && active_player_index < hand.player_bets.size()) 
-                ? hand.player_bets[active_player_index] : 0;
+            int player_bet = 0;
+            if (active_player_index >= 0 && static_cast<size_t>(active_player_index) < hand.player_bets.size()) {
+                player_bet = hand.player_bets[static_cast<size_t>(active_player_index)];
+            }
             int current_bet = 0;
             for (int bet : hand.player_bets) {
                 if (bet > current_bet) current_bet = bet;

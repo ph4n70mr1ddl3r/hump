@@ -5,7 +5,8 @@
 TEST(MalformedMessagesTest, InvalidJson) {
     std::string invalid_json = "{invalid json";
     EXPECT_THROW({
-        nlohmann::json::parse(invalid_json);
+        nlohmann::json parsed = nlohmann::json::parse(invalid_json);
+        (void)parsed;
     }, nlohmann::json::parse_error);
 }
 
