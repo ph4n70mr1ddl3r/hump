@@ -60,11 +60,55 @@ TEST(ActionAppliedMessageTest, ValidActionAppliedMessageStructure) {
 }
 
 TEST(ActionRequestMessageTest, SerializationRoundTrip) {
-    // TODO: implement when struct is defined
-    EXPECT_TRUE(true);
+    nlohmann::json action_request = {
+        {"type", "action_request"},
+        {"payload", {
+            {"hand_id", "hand123"},
+            {"possible_actions", nlohmann::json::array({"fold", "call", "raise"})},
+            {"call_amount", 2},
+            {"min_raise", 6},
+            {"max_raise", 398},
+            {"timeout_ms", 30000}
+        }}
+    };
+
+    const std::string serialized = action_request.dump();
+    const nlohmann::json parsed = nlohmann::json::parse(serialized);
+
+    EXPECT_EQ(parsed["type"], "action_request");
+    EXPECT_TRUE(parsed["payload"].is_object());
+    EXPECT_EQ(parsed["payload"]["hand_id"].get<std::string>(), "hand123");
+    EXPECT_EQ(parsed["payload"]["possible_actions"].size(), 3);
+    EXPECT_EQ(parsed["payload"]["call_amount"].get<int>(), 2);
+    EXPECT_EQ(parsed["payload"]["min_raise"].get<int>(), 6);
+    EXPECT_EQ(parsed["payload"]["max_raise"].get<int>(), 398);
+    EXPECT_EQ(parsed["payload"]["timeout_ms"].get<int>(), 30000);
 }
 
 TEST(ActionAppliedMessageTest, SerializationRoundTrip) {
-    // TODO: implement when struct is defined
-    EXPECT_TRUE(true);
+    nlohmann::json action_applied = {
+        {"type", "action_applied"},
+        {"payload", {
+            {"hand_id", "hand123"},
+            {"player_id", "player1"},
+            {"action", "raise"},
+            {"amount", 20},
+            {"new_stack", 380},
+            {"pot", 44},
+            {"next_player_to_act", "player2"}
+        }}
+    };
+
+    const std::string serialized = action_applied.dump();
+    const nlohmann::json parsed = nlohmann::json::parse(serialized);
+
+    EXPECT_EQ(parsed["type"], "action_applied");
+    EXPECT_TRUE(parsed["payload"].is_object());
+    EXPECT_EQ(parsed["payload"]["hand_id"].get<std::string>(), "hand123");
+    EXPECT_EQ(parsed["payload"]["player_id"].get<std::string>(), "player1");
+    EXPECT_EQ(parsed["payload"]["action"].get<std::string>(), "raise");
+    EXPECT_EQ(parsed["payload"]["amount"].get<int>(), 20);
+    EXPECT_EQ(parsed["payload"]["new_stack"].get<int>(), 380);
+    EXPECT_EQ(parsed["payload"]["pot"].get<int>(), 44);
+    EXPECT_EQ(parsed["payload"]["next_player_to_act"].get<std::string>(), "player2");
 }

@@ -52,8 +52,34 @@ TEST(HandStartedMessageTest, ValidHandStartedMessageStructure) {
 }
 
 TEST(HandStartedMessageTest, SerializationRoundTrip) {
-    // Create HandStartedMessage object (requires struct definition)
-    // TODO: implement when struct is defined
-    // For now, just pass
-    EXPECT_TRUE(true);
+    nlohmann::json hand_started = {
+        {"type", "hand_started"},
+        {"payload", {
+            {"hand_id", "hand123"},
+            {"players", nlohmann::json::array({
+                {{"player_id", "player1"}, {"stack", 398}, {"hole_cards", {"Ah", "Kd"}}},
+                {{"player_id", "player2"}, {"stack", 396}, {"hole_cards", nlohmann::json::array()}}
+            })},
+            {"small_blind", 2},
+            {"big_blind", 4},
+            {"dealer_position", 0},
+            {"current_player_to_act", "player1"},
+            {"min_raise", 8}
+        }}
+    };
+
+    const std::string serialized = hand_started.dump();
+    const nlohmann::json parsed = nlohmann::json::parse(serialized);
+
+    EXPECT_EQ(parsed["type"], "hand_started");
+    EXPECT_TRUE(parsed["payload"].is_object());
+    EXPECT_EQ(parsed["payload"]["hand_id"].get<std::string>(), "hand123");
+    EXPECT_EQ(parsed["payload"]["players"].size(), 2);
+    EXPECT_EQ(parsed["payload"]["small_blind"].get<int>(), 2);
+    EXPECT_EQ(parsed["payload"]["big_blind"].get<int>(), 4);
+    EXPECT_EQ(parsed["payload"]["dealer_position"].get<int>(), 0);
+    EXPECT_EQ(parsed["payload"]["current_player_to_act"].get<std::string>(), "player1");
+    EXPECT_EQ(parsed["payload"]["min_raise"].get<int>(), 8);
+    EXPECT_EQ(parsed["payload"]["players"][0]["hole_cards"].size(), 2);
+    EXPECT_EQ(parsed["payload"]["players"][1]["hole_cards"].size(), 0);
 }
