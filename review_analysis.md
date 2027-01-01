@@ -283,3 +283,19 @@ A further review pass checked the same six dimensions and fixed the remaining is
 - Removed the unused constants to avoid misleading future changes.
 
 Verification: project rebuilt and full test suite passed (`ctest --test-dir build --output-on-failure`, 220/220 tests).
+
+## Review Pass (2027-01-01, this session)
+
+### Verified
+- Rebuilt cleanly against real Boost headers and ran the full suite: **220/220 tests passed** (`ctest --output-on-failure`).
+- Confirmed server/client/core consistency for action option advertisement vs validation (`computeActionOptions` ↔ `validateAction` ↔ `applyAction`), including short all-in calls/raises and no-reopen semantics.
+- Confirmed pot/side-pot chip conservation, button-order odd-chip distribution, uncalled-excess return on round advance, and hand-complete broadcast snapshotting.
+- Confirmed disconnection grace/removal timer handling and action-timer cancellation on disconnect.
+
+### Fixes implemented
+1. **`poker::startHand` null-guard and state init consistency** (`src/core/hand.cpp`): reject null blind/player pointers explicitly (`std::invalid_argument`) and initialize per-hand vectors with `assign(...)` for consistency with server hand setup. Keeps `last_advanced_round = SHOWDOWN` explicit.
+2. **Join/reconnect ambiguity tightened** (`src/server/game_session.cpp`): when a `join` supplies a `player_id` that belongs to a currently CONNECTED player on a different session, return `player_already_connected` instead of silently falling through to normal join logic. Same-session rejoin remains idempotent (falls through to the existing seated `join_ack` response).
+
+### Notes (no code change)
+- Core `poker::startHand` and server `TableManager::startHand` remain intentionally separate code paths (core standalone/tests vs server-managed table lifecycle) but now share the same blind/min-raise/initial-state invariants.
+- Build artifacts present under `src/` from prior in-tree builds are not referenced by CMake targets; no source behavior depends on them.

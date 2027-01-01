@@ -801,7 +801,19 @@ void GameSession::handleJoin(const nlohmann::json& payload, std::shared_ptr<WebS
             }
             return;
         }
-        // If player not found or not disconnected, fall through to new player logic
+        if (player && player->connection_status == ConnectionStatus::CONNECTED) {
+            std::lock_guard<std::mutex> lock(sessions_mutex_);
+            auto session_it = session_to_player_.find(session);
+            const bool same_session =
+                (session_it != session_to_player_.end() && session_it->second == provided_player_id);
+            if (!same_session) {
+                sendJson(session, createErrorResponse("player_already_connected", "Player already connected"));
+                return;
+            }
+            // Same session already owns this seated player; fall through to the
+            // idempotent "already seated" response below.
+        }
+        // If player not found, fall through to normal join logic.
     }
 
     // Get player_id from session mapping (default welcome-assigned)

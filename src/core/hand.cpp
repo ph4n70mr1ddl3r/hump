@@ -14,12 +14,15 @@ namespace poker {
 
 void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Player* big_blind) {
     (void)dealer;
+    if (!small_blind || !big_blind) {
+        throw std::invalid_argument("startHand: small_blind and big_blind must not be null");
+    }
     // Reset hand state
     hand.id = "hand_" + common::uuid::generate();
     hand.table = nullptr; // caller should set
     hand.players = {small_blind, big_blind};
-    hand.player_bets.resize(hand.players.size(), 0);
-    hand.folded.resize(hand.players.size(), false);
+    hand.player_bets.assign(hand.players.size(), 0);
+    hand.folded.assign(hand.players.size(), false);
     hand.has_acted.assign(hand.players.size(), false);
     hand.deck = deck;
     hand.deck.shuffle();
