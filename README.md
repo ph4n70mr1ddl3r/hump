@@ -19,8 +19,8 @@ See [specs/001-heads-up-nlhe-bots/quickstart.md](specs/001-heads-up-nlhe-bots/qu
 - Linux environment (Ubuntu 20.04+ recommended)
 - C++17 compiler (g++ 9+ or clang 10+)
 - CMake 3.15+
-- Boost libraries (Boost.Beast, Boost.Asio, Boost.System)
-- nlohmann/json (header-only)
+- Boost headers (Boost.Beast, Boost.Asio)
+- nlohmann/json (fetched automatically by CMake if not available)
 - Google Test (optional, for running tests)
 
 ### Building
@@ -52,7 +52,7 @@ Options:
 - `--ample-time`: disconnection grace period in seconds (default: 30)
 - `--removal-timeout`: removal timeout for inactive disconnected players in seconds (default: 60)
 - `--action-timeout`: per-action timeout in milliseconds (default: 30000)
-- `--disconnect-grace-time`: grace period in milliseconds (alternative to `--ample-time`)
+- `--disconnect-grace-time`: grace period in milliseconds (alternative to `--ample-time`; same setting)
 
 ### Running the Client (Bot)
 

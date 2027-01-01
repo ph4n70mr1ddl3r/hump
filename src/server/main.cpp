@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--help") {
             std::cout << "Usage: " << argv[0] << " [--port <port>] [--ample-time <seconds>] [--removal-timeout <seconds>] [--action-timeout <ms>] [--disconnect-grace-time <ms>]\n";
-            std::cout << "Defaults: port=8080, ample-time=30s, removal-timeout=60s, action-timeout=30000ms, disconnect-grace-time=30000ms\n";
+            std::cout << "Defaults: port=8080, disconnect grace=30s (--ample-time or --disconnect-grace-time), removal-timeout=60s, action-timeout=30000ms\n";
             return 0;
         } else {
             std::cerr << "Unknown argument: " << arg << "\n";

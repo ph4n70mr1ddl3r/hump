@@ -133,6 +133,16 @@ bool applyAction(Hand& hand, Player* player, const std::string& action, int amou
     // Raise must be at least min raise (total bet must be at least min_raise),
     // except a short all-in raise is allowed when the player cannot reach min_raise.
     if (action == "raise") {
+        // A player who has already acted at the current bet level may only
+        // call or fold unless a full raise reopened the action. This mirrors
+        // server-side validateAction.
+        for (size_t i = 0; i < hand.players.size(); ++i) {
+            if (hand.players[i] && hand.players[i] == player &&
+                i < hand.has_acted.size() && hand.has_acted[i]) {
+                return false;
+            }
+        }
+
         // Find current player's current bet
         int player_current_bet = 0;
         for (size_t i = 0; i < hand.players.size(); ++i) {

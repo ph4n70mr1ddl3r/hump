@@ -194,6 +194,11 @@ void TableManager::endHand() {
     if (hand->pot != 0) {
         common::log::log(common::log::Level::WARN, "Pot not fully distributed after hand end: " + std::to_string(hand->pot));
     }
+    for (const auto& side_pot : hand->side_pots) {
+        if (side_pot.amount != 0) {
+            common::log::log(common::log::Level::WARN, "Side pot not fully distributed after hand end: " + std::to_string(side_pot.amount));
+        }
+    }
     table_.pot = 0;
 
     // Set completion timestamp

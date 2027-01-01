@@ -139,6 +139,7 @@ void distributePot(Hand& hand, const std::vector<Player*>& winners) {
         if (sorted_recipients.empty()) {
             common::log::log(common::log::Level::WARN,
                 "distributePot: side pot with no eligible recipients; chips left unawarded");
+            side_pot.amount = 0;
             continue;
         }
         std::sort(sorted_recipients.begin(), sorted_recipients.end(),

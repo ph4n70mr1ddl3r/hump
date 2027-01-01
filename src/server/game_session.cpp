@@ -1,8 +1,8 @@
 #include "game_session.hpp"
 #include "player_action.hpp"
-#include "../common/json_serialization.hpp"
 #include "../core/hand_ranking.hpp"
 #include "../common/uuid.hpp"
+#include <nlohmann/json.hpp>
 #include "../common/constants.hpp"
 #include "../common/logging.hpp"
 #include "../common/time.hpp"

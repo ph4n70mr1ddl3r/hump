@@ -4,8 +4,8 @@
 #include "websocket_session.hpp"
 #include "connection_manager.hpp"
 #include "player_state.hpp"
-#include "../common/json_serialization.hpp"
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <unordered_map>
 #include <mutex>
 #include <boost/asio.hpp>
