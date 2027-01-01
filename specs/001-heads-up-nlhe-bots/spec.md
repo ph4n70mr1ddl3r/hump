@@ -64,7 +64,7 @@ As an operator, I want the server to handle client disconnections gracefully by 
 **Acceptance Scenarios**:
 
 1. **Given** a connected client, **When** the client disconnects during a hand, **Then** the server waits for a configurable "ample time" (e.g., 30 seconds) before marking the player folded.
-2. **Given** a disconnected client, **When** the client does not reconnect within a removal timeout (e.g., 5 minutes), **Then** the server removes the client from the table.
+2. **Given** a disconnected client, **When** the client does not reconnect within a removal timeout (default: 1 minute), **Then** the server removes the client from the table.
 3. **Given** a client that reconnects within the ample time, **When** it rejoins, **Then** it resumes play with its current stack and position.
 
 ---

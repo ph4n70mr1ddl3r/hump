@@ -165,11 +165,18 @@ void WebSocketSession::on_write(beast::error_code ec, std::size_t bytes_transfer
     if (ec)
     {
         common::log::log(common::log::Level::ERROR, "WebSocket write error: " + ec.message());
-        std::lock_guard<std::mutex> lock(write_queue_mutex_);
-        while (!write_queue_.empty()) {
-            write_queue_.pop();
+        {
+            std::lock_guard<std::mutex> lock(write_queue_mutex_);
+            while (!write_queue_.empty()) {
+                write_queue_.pop();
+            }
+            is_writing_ = false;
         }
-        is_writing_ = false;
+        stop_timers();
+        if (auto game_session = game_session_.lock())
+        {
+            game_session->onDisconnect(shared_from_this());
+        }
         return;
     }
 

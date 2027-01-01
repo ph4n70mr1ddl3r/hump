@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <mutex>
 
 namespace common {
 namespace log {
@@ -13,6 +12,7 @@ enum class Level {
     ERROR
 };
 
+// Optional no-op retained for API compatibility.
 void init();
 void log(Level level, const std::string& message);
 

@@ -47,6 +47,13 @@ This produces two executables under `src/server/` and `src/client/` (paths below
 ./src/server/poker_server --port 8080 --ample-time 30 --removal-timeout 60
 ```
 
+Options:
+- `--port`: WebSocket port (default: 8080)
+- `--ample-time`: disconnection grace period in seconds (default: 30)
+- `--removal-timeout`: removal timeout for inactive disconnected players in seconds (default: 60)
+- `--action-timeout`: per-action timeout in milliseconds (default: 30000)
+- `--disconnect-grace-time`: grace period in milliseconds (alternative to `--ample-time`)
+
 ### Running the Client (Bot)
 
 ```bash

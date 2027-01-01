@@ -60,21 +60,25 @@ void startHand(Hand& hand, Deck& deck, Player* dealer, Player* small_blind, Play
 
 void dealHoleCards(Hand& hand, Deck& deck) {
     for (auto player : hand.players) {
-        player->hole_cards.clear();
-        if (deck.size() >= 2) {
-            player->hole_cards.push_back(deck.deal());
-            player->hole_cards.push_back(deck.deal());
-        } else {
-            // Not enough cards in deck; deal what's available
-            player->hole_cards.push_back(deck.deal());
-            if (deck.size() >= 1) {
-                player->hole_cards.push_back(deck.deal());
-            }
+        if (!player) {
+            throw std::invalid_argument("dealHoleCards: null player");
         }
+        if (deck.size() < 2) {
+            throw std::out_of_range("dealHoleCards: insufficient cards in deck");
+        }
+        player->hole_cards.clear();
+        player->hole_cards.push_back(deck.deal());
+        player->hole_cards.push_back(deck.deal());
     }
 }
 
 void dealCommunityCards(Hand& hand, Deck& deck, int count) {
+    if (count < 0) {
+        throw std::invalid_argument("dealCommunityCards: count cannot be negative");
+    }
+    if (deck.size() < static_cast<std::size_t>(count)) {
+        throw std::out_of_range("dealCommunityCards: insufficient cards in deck");
+    }
     for (int i = 0; i < count; ++i) {
         hand.community_cards.push_back(deck.deal());
     }
