@@ -307,8 +307,9 @@ void GameSession::sendActionRequest(const std::string& player_id)
     }
 
     // A disconnected player cannot act; their disconnection grace timer (not
-    // the action timer) governs when they are folded.
-    if (player->connection_status == ConnectionStatus::CONNECTED)
+    // the action timer) governs when they are folded. Only arm the action
+    // timer when we could actually deliver the request to a live session.
+    if (session && player->connection_status == ConnectionStatus::CONNECTED)
     {
         startActionTimer(player_id, hand->id);
     }

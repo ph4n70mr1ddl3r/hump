@@ -268,3 +268,18 @@ A further review pass checked the same six dimensions and fixed the remaining is
 - Full build with real Boost.Asio/Beast headers succeeds for all libraries, executables, and tests.
 - `ctest --output-on-failure` from the build root: **220/220 tests passed** (203 baseline + 1 button-order pot test + 2 reopening tests + 13 restored orphan tests + 1 end-to-end protocol test; placeholder edge tests replaced in kind).
 - Live run with `poker_server` and two `poker_bot` clients completes hands with valid actions and consistent post-hand stacks.
+## Review Pass (2026-01-01): Findings 22-24
+
+### Finding 22: Client auto top-up request was racy and redundant (consistency, effectiveness)
+- `client.cpp` sent a `top_up` request immediately on `hand_completed` when the stack was below threshold. The server already tops up stacks in `TableManager::endHand()` and immediately starts the next hand when both players can act, so the client request commonly arrived during an active hand and was rejected (`top_up_during_hand`), producing noisy errors without changing behavior.
+- Fixed by removing the automatic top-up request from the client and logging that the server will auto top up between hands. Manual/server `top_up` support remains intact.
+
+### Finding 23: Action timeout could be armed without a deliverable session (correctness, robustness)
+- `GameSession::sendActionRequest()` started the per-action timeout whenever the target player was marked CONNECTED, even if no WebSocket session existed for that player. In that inconsistent state the server could time out and auto-fold a player who never received the request.
+- Fixed by arming the action timer only when a live session was found and the player is CONNECTED; otherwise any stale action timer is canceled.
+
+### Finding 24: Dead/misleading constants (unambiguity, maintainability)
+- `common::constants` defined unused `DEFAULT_MIN_RAISE` (value 4, conflicting with actual min-raise behavior of big-blind-sized raises, i.e. 8), and unused `MAX_STACK`/`MAX_BET`/`MAX_AMOUNT_MULTIPLIER`.
+- Removed the unused constants to avoid misleading future changes.
+
+Verification: project rebuilt and full test suite passed (`ctest --test-dir build --output-on-failure`, 220/220 tests).

@@ -213,14 +213,13 @@ void Client::run()
                 const auto& updated_stacks = payload.at("updated_stacks");
                 if (updated_stacks.contains(player_id_)) {
                     stack_ = updated_stacks.at(player_id_).get<int>();
-                    // Check if stack below threshold, send top_up request
+                    // The server auto-tops up stacks between hands (TableManager::endHand).
+                    // Avoid sending an explicit top_up request here: the next hand may
+                    // already have started, which would make the request fail with
+                    // top_up_during_hand.
                     if (stack_management::shouldTopUp(stack_)) {
-                        nlohmann::json top_up_msg = {
-                            {"type", "top_up"},
-                            {"payload", {}}
-                        };
-                        ws.write(net::buffer(top_up_msg.dump()));
-                        std::cout << "Sent top-up request (stack=" << stack_ << ")" << std::endl;
+                        std::cout << "Stack below top-up threshold (" << stack_
+                                  << "); server will auto top up between hands." << std::endl;
                     }
                 }
             }
