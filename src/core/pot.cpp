@@ -11,6 +11,16 @@
 
 namespace pot {
 
+int totalPotAmount(const Hand& hand) {
+    int total = std::max(0, hand.pot);
+    for (const SidePot& side_pot : hand.side_pots) {
+        if (side_pot.amount > 0) {
+            total += side_pot.amount;
+        }
+    }
+    return total;
+}
+
 int buttonOrderPosition(const Hand& hand, int seat) {
     constexpr int num_seats = common::constants::NUM_SEATS;
     if (hand.table != nullptr && seat >= 0 && seat < num_seats) {

@@ -132,3 +132,54 @@ TEST(PotSidePotTest, ChipConservationAfterCalculateSidePots) {
 
     EXPECT_EQ(before_total, after_total) << "Chip leak detected in calculateSidePots";
 }
+TEST(TotalPotAmount, SumsMainPotAndSidePots) {
+    Player p1{"p1", "P1", 400, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "P2", 400, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Hand hand;
+    hand.players = {&p1, &p2};
+    hand.player_bets = {50, 100};
+    hand.folded = {false, false};
+    hand.current_betting_round = BettingRound::SHOWDOWN;
+    hand.min_raise = 10;
+    hand.pot = 150;
+
+    // Before side pots exist the total is just the main pot.
+    EXPECT_EQ(pot::totalPotAmount(hand), 150);
+
+    poker::calculateSidePots(hand);
+    // Bets {50, 100}: main pot 100, side pot 50 (uncalled excess kept as a
+    // one-eligible side pot), so the total is unchanged: 150.
+    EXPECT_EQ(pot::totalPotAmount(hand), 150);
+    EXPECT_EQ(hand.pot + (hand.side_pots.empty() ? 0 : hand.side_pots[0].amount),
+              pot::totalPotAmount(hand));
+}
+
+TEST(TotalPotAmount, EmptyHandAndNegativePotAreClamped) {
+    Hand hand; // no players, no pots
+    // Hand is an aggregate without default member initializers, so pot must
+    // be set explicitly before it is read.
+    hand.pot = 0;
+    EXPECT_EQ(pot::totalPotAmount(hand), 0);
+
+    hand.pot = -5; // defensive: calculateSidePots clamps, callers may not
+    EXPECT_EQ(pot::totalPotAmount(hand), 0);
+}
+
+TEST(TotalPotAmount, IgnoresZeroAndNegativeSidePotAmounts) {
+    Player p1{"p1", "P1", 400, 0, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+    Player p2{"p2", "P2", 400, 1, {}, ConnectionStatus::CONNECTED, 0, std::nullopt, false};
+
+    Hand hand;
+    hand.players = {&p1, &p2};
+    hand.pot = 100;
+    SidePot settled;
+    settled.amount = 0;     // already distributed (distributePot zeroes these)
+    settled.eligible_players = {&p1};
+    SidePot bogus;
+    bogus.amount = -7;      // defensive: never counted toward the total
+    bogus.eligible_players = {&p2};
+    hand.side_pots = {settled, bogus};
+
+    EXPECT_EQ(pot::totalPotAmount(hand), 100);
+}

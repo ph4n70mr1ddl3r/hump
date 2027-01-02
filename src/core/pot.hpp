@@ -6,6 +6,14 @@
 
 namespace pot {
 
+// Total chips in play for a hand: the main pot plus every side pot. Callers
+// that report or log a hand's stake no longer have to remember to add the
+// side pots themselves (a bare hand.pot silently omits the layered amounts).
+// Chip conservation gives the identity
+// totalPotAmount(hand) == chips contributed by all players, so it is also a
+// handy assertion target in tests that build hands by hand.
+[[nodiscard]] int totalPotAmount(const Hand& hand);
+
 // Split a hand's pot into the contested main pot and any uncalled excess
 void calculateSidePots(Hand& hand);
 
