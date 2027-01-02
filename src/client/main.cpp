@@ -4,7 +4,10 @@
 
 int main(int argc, char** argv) {
     if (argc >= 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
-        std::cerr << "Usage: " << argv[0] << " [host] [port] [name]" << std::endl;
+        // Explicitly requested help goes to stdout (like the server's --help),
+        // not stderr: stderr is for diagnostics, and a caller capturing stdout
+        // (e.g. `poker_bot --help`) would otherwise see nothing.
+        std::cout << "Usage: " << argv[0] << " [host] [port] [name]" << std::endl;
         return 0;
     }
     std::string host = (argc >= 2) ? argv[1] : "localhost";
