@@ -25,8 +25,12 @@ struct Table {
     std::string id; // UUID
     // Raw pointers are non-owning references to players managed by TableManager
     // These pointers are guaranteed to be valid while the player is seated
-    Player* seat_1; // reference to Player in seat 1 (button)
-    Player* seat_2; // reference to Player in seat 2 (big blind)
+    // Neither seat owns the button permanently: the button (small blind in
+    // heads-up) is whichever seat dealer_button_position points at and it
+    // rotates to the other seat after every hand, so seat_1 is only the
+    // initial/default button (dealer_button_position == 0).
+    Player* seat_1; // reference to Player in seat 1
+    Player* seat_2; // reference to Player in seat 2
     Hand* current_hand; // nullable, owned by TableManager as unique_ptr
     int pot; // total chips in main pot
     std::vector<SidePot> side_pots;
