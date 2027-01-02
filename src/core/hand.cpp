@@ -324,6 +324,13 @@ bool advanceBettingRound(Hand& hand) {
     bool advanced = hand.advanceRound();
     if (advanced) {
         std::fill(hand.has_acted.begin(), hand.has_acted.end(), false);
+        // A new street resets the minimum raise-to to one big blind (the
+        // minimum opening bet), exactly like the server-side round advance:
+        // without this, a preflop raise's minimum (e.g. 36 after a raise to
+        // 20) would wrongly carry into the flop and price out the minimum
+        // bet/raise the data-model spec requires ("resets to BB on each
+        // postflop street").
+        hand.min_raise = common::constants::BIG_BLIND;
         // Deal community cards based on new round
         switch (hand.current_betting_round) {
             case BettingRound::FLOP:
