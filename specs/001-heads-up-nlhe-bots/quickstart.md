@@ -5,8 +5,8 @@
 - Linux environment (Ubuntu 20.04+ recommended)
 - C++17 compiler (g++ 9+ or clang 10+)
 - CMake 3.15+
-- Boost libraries (Boost.Beast, Boost.Asio, Boost.System)
-- nlohmann/json (header‑only, can be fetched by CMake)
+- Boost headers (Boost.Beast, Boost.Asio)
+- nlohmann/json (header-only, fetched automatically by CMake if not available)
 - Google Test (optional, for running tests)
 
 ## Installation
